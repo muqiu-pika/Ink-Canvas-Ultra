@@ -619,10 +619,15 @@ namespace Ink_Canvas.Helpers
 
                 // 带超时等待：渲染线程一旦变慢/卡死，UI 线程最多等 500ms 即放弃并全局回退，
                 // 避免"慢"（而非异常）场景把 UI 线程一起拖住。正常渲染一帧 <2ms，500ms 已极宽松。
-                var invokeWatch = System.Diagnostics.Stopwatch.StartNew();
-                dispatcher.Invoke(new Action(() => RenderRtFrame(root, frame)), DispatcherPriority.Send,
-                    System.Threading.CancellationToken.None, TimeSpan.FromMilliseconds(RtInvokeTimeoutMs));
-                if (invokeWatch.ElapsedMilliseconds >= RtInvokeTimeoutMs - 10)
+                // 用完成标志而非计时判定：Invoke 超时返回时标志未置位（委托未执行完），精确无误判。
+                var invokeDone = new ManualResetEventSlim(false);
+                dispatcher.Invoke(new Action(() =>
+                {
+                    try { RenderRtFrame(root, frame); }
+                    finally { invokeDone.Set(); }
+                }), DispatcherPriority.Send, System.Threading.CancellationToken.None,
+                    TimeSpan.FromMilliseconds(RtInvokeTimeoutMs));
+                if (!invokeDone.IsSet)
                 {
                     LogHelper.WriteLogToFile("渲染线程同步推送超时，全局回退 UI 线程渲染", LogHelper.LogType.Warning);
                     _rtBroken = true;
@@ -691,20 +696,25 @@ namespace Ink_Canvas.Helpers
         /// </summary>
         public void FinishPreview()
         {
+            // 渲染线程已故障/关闭时直接跳过：Redraw 早已回退 UI 线程渲染，无需再清渲染线程，
+            // 此时等待只会白卡（本方法每笔会被调用 2 次，各最多等 500ms）
+            if (_rtBroken) return;
             var root = _rtRootVisual;
             var dispatcher = _rtDispatcher;
             if (root == null || dispatcher == null) return;
             try
             {
                 lock (_rtFrameLock) { _rtPendingFrame = null; }
-                // 同样带超时：渲染线程卡死时不把 UI 线程拖住；超时视为渲染线程不可信，全局回退
-                var invokeWatch = System.Diagnostics.Stopwatch.StartNew();
+                // 同样带超时：渲染线程卡死时不把 UI 线程拖住；超时视为渲染线程不可信，全局回退。
+                // 用完成标志而非计时判定：Invoke 超时返回时标志未置位（委托未执行完），精确无误判。
+                var invokeDone = new ManualResetEventSlim(false);
                 dispatcher.Invoke(new Action(() =>
                 {
-                    try { root.Children.Clear(); } catch { }
+                    try { root.Children.Clear(); }
+                    finally { invokeDone.Set(); }
                 }), DispatcherPriority.Send, System.Threading.CancellationToken.None,
                     TimeSpan.FromMilliseconds(RtInvokeTimeoutMs));
-                if (invokeWatch.ElapsedMilliseconds >= RtInvokeTimeoutMs - 10)
+                if (!invokeDone.IsSet)
                 {
                     LogHelper.WriteLogToFile("渲染线程清理超时，全局回退 UI 线程渲染", LogHelper.LogType.Warning);
                     _rtBroken = true;

@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Ink_Canvas.Helpers
 {
@@ -37,13 +38,41 @@ namespace Ink_Canvas.Helpers
         /// <summary>一次性守卫：同一次运行最多写一份 dump，避免异常处理器被反复触发时重复落盘。</summary>
         private static int _dumpWritten;
 
+        /// <summary>后台写 dump 的在途任务：重启/退出前用 WaitForPendingDump 有限等待，避免写一半被进程终止。</summary>
+        private static Task _pendingDumpTask;
+
         /// <summary>
-        ///     尝试写崩溃 dump + 信息快照；全程静默，绝不影响后续的重启/提示流程。
+        ///     同步写崩溃 dump + 信息快照；供进程即将终止的致命路径使用
+        ///     （后台任务可能随进程终止被杀，致命路径必须同步保证 dump 完整）。
+        ///     全程静默，绝不影响后续的重启/提示流程。
         /// </summary>
         public static void TryWriteDump(string tag, Exception ex)
         {
             if (Interlocked.Exchange(ref _dumpWritten, 1) == 1) return;
+            WriteDumpCore(tag, ex);
+        }
 
+        /// <summary>
+        ///     后台写崩溃 dump：UI 线程继续运行时不阻塞（弹提示框/保存现场期间编码与写盘并行）。
+        ///     重启前用 WaitForPendingDump 有限等待即可保证 dump 完整落盘。
+        ///     一次性守卫在调用线程同步扣减，防止并发异常处理器重复调度。
+        /// </summary>
+        public static Task TryWriteDumpAsync(string tag, Exception ex)
+        {
+            if (Interlocked.Exchange(ref _dumpWritten, 1) == 1) return Task.CompletedTask;
+            var task = Task.Run(() => WriteDumpCore(tag, ex));
+            _pendingDumpTask = task;
+            return task;
+        }
+
+        /// <summary>有限等待在途的后台 dump 写完（重启/退出前调用）；超时放弃，不影响重启。</summary>
+        public static void WaitForPendingDump(int timeoutMs)
+        {
+            try { _pendingDumpTask?.Wait(timeoutMs); } catch { }
+        }
+
+        private static void WriteDumpCore(string tag, Exception ex)
+        {
             try
             {
                 string dir = Path.Combine(App.UserDataPath, "CrashDumps");

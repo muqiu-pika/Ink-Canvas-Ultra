@@ -133,6 +133,8 @@ namespace Ink_Canvas
             this.DispatcherUnhandledException += App_DispatcherUnhandledException;
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += CurrentDomain_UnobservedTaskException;
+            // 正常退出前有限等待在途的后台崩溃 dump 写完，避免弹窗提示路径下进程退出截断 dump
+            this.Exit += (s, e) => Helpers.CrashDumpHelper.WaitForPendingDump(2000);
         }
 
         /// <summary>
@@ -331,8 +333,9 @@ namespace Ink_Canvas
                 return false;
             }
 
-            // 重启前把挂起的设置防抖落盘、日志队列排空：崩溃路径不再经过 Window_Closed 的正常收尾
+            // 重启前把挂起的设置防抖落盘、后台 dump 写完、日志队列排空：崩溃路径不再经过 Window_Closed 的正常收尾
             try { Ink_Canvas.MainWindow.SaveSettingsToFileNow(); } catch { }
+            try { Helpers.CrashDumpHelper.WaitForPendingDump(3000); } catch { }
             try { Helpers.LogHelper.Flush(); } catch { }
 
             try { RestartApplication(); } catch { }
@@ -360,10 +363,12 @@ namespace Ink_Canvas
             try
             {
                 LogHelper.NewLog("UI thread unhandled exception: " + e.Exception?.ToString() ?? "Unknown exception");
-                // 崩溃日志先同步落盘再做 dump，确保进程被硬终止时日志仍在
+                // 崩溃日志先同步落盘（上限 2 秒），确保进程被硬终止时日志仍在
                 try { LogHelper.Flush(); } catch { }
-                // 崩溃现场保留：一次性写本地 MiniDump（后续异常由守卫跳过）
-                Helpers.CrashDumpHelper.TryWriteDump("ui", e.Exception);
+                // 崩溃现场保留：后台写本地 MiniDump（一次性，后续异常由守卫跳过）。
+                // 后台执行避免编码/写盘阻塞 UI 线程；重启前由 TrySnapshotRestartAndExit 有限等待、
+                // 正常退出由 Application.Exit 有限等待，保证 dump 完整落盘。
+                Helpers.CrashDumpHelper.TryWriteDumpAsync("ui", e.Exception);
             }
             catch { }
 
