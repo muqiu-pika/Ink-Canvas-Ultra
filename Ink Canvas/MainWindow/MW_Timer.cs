@@ -1,5 +1,6 @@
 using Ink_Canvas.Helpers;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Timers;
 using System.Windows;
@@ -41,25 +42,36 @@ namespace Ink_Canvas
             {
                 // 希沃相关： easinote swenserver RemoteProcess EasiNote.MediaHttpService smartnote.cloud EasiUpdate smartnote EasiUpdate3 EasiUpdate3Protect SeewoP2P CefSharp.BrowserSubprocess SeewoUploadService
                 string arg = "/F";
-                if (Settings.Automation.IsAutoKillPptService)
+                if (Settings.Automation.IsAutoKillPptService || Settings.Automation.IsAutoKillEasiNote)
                 {
-                    Process[] processes = Process.GetProcessesByName("PPTService");
-                    if (processes.Length > 0)
+                    // 原先按进程名逐个 GetProcessesByName——每次调用都是一次全量进程表枚举，
+                    // 开启自动清理后每 5 秒最多 3 次。合并为一次全量枚举 + 进程名集合匹配，
+                    // 判定结果与原先完全一致（GetProcessesByName 匹配的即不带扩展名的 ProcessName）。
+                    var processNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var process in Process.GetProcesses())
                     {
-                        arg += " /IM PPTService.exe";
+                        try { processNames.Add(process.ProcessName); }
+                        catch { /* 进程恰好退出时读取属性会抛：跳过 */ }
+                        finally { try { process.Dispose(); } catch { } }
                     }
-                    processes = Process.GetProcessesByName("SeewoIwbAssistant");
-                    if (processes.Length > 0)
+
+                    if (Settings.Automation.IsAutoKillPptService)
                     {
-                        arg += " /IM SeewoIwbAssistant.exe" + " /IM Sia.Guard.exe";
+                        if (processNames.Contains("PPTService"))
+                        {
+                            arg += " /IM PPTService.exe";
+                        }
+                        if (processNames.Contains("SeewoIwbAssistant"))
+                        {
+                            arg += " /IM SeewoIwbAssistant.exe" + " /IM Sia.Guard.exe";
+                        }
                     }
-                }
-                if (Settings.Automation.IsAutoKillEasiNote)
-                {
-                    Process[] processes = Process.GetProcessesByName("EasiNote");
-                    if (processes.Length > 0)
+                    if (Settings.Automation.IsAutoKillEasiNote)
                     {
-                        arg += " /IM EasiNote.exe";
+                        if (processNames.Contains("EasiNote"))
+                        {
+                            arg += " /IM EasiNote.exe";
+                        }
                     }
                 }
                 if (arg != "/F")

@@ -173,13 +173,19 @@ namespace Ink_Canvas
         private static List<int> _procIdsEt = new List<int>();
         private static List<int> _procIdsWpsOffice = new List<int>();
         private const int PresentationProcessSnapshotTtlMs = 900;
+        // 自适应快照 TTL：上一轮扫描未发现任何演示进程时拉长有效期。
+        // 常驻桌面（前台非 shell 也无 Office/WPS）时每 1 秒全量枚举进程表是主要的空闲 CPU 来源，
+        // 无演示进程时把枚举频率降到约 1/3，代价是"刚打开 PPT → 面板出现"的最长延迟从 ~1s 变为 ~3s。
+        private const int IdlePresentationProcessSnapshotTtlMs = 3000;
+        private static bool _lastScanFoundOfficeProcess;
 
         private static void RefreshPresentationProcessSnapshot()
         {
             lock (_presentationProcessScanLock)
             {
                 var now = DateTime.UtcNow;
-                if ((now - _presentationProcessScanUtc).TotalMilliseconds < PresentationProcessSnapshotTtlMs) return;
+                var effectiveTtl = _lastScanFoundOfficeProcess ? PresentationProcessSnapshotTtlMs : IdlePresentationProcessSnapshotTtlMs;
+                if ((now - _presentationProcessScanUtc).TotalMilliseconds < effectiveTtl) return;
 
                 var powerPnt = new List<int>();
                 var wpp = new List<int>();
@@ -218,6 +224,8 @@ namespace Ink_Canvas
                 _procIdsWpp = wpp;
                 _procIdsEt = et;
                 _procIdsWpsOffice = wpsOffice;
+                _lastScanFoundOfficeProcess =
+                    powerPnt.Count > 0 || wpp.Count > 0 || et.Count > 0 || wpsOffice.Count > 0;
                 _presentationProcessScanUtc = now;
             }
         }
