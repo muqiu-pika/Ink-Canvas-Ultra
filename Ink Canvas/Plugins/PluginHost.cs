@@ -931,6 +931,11 @@ namespace Ink_Canvas.Plugins
                 LogHelper.WriteLogToFile($"plugin Shutdown 异常 [{p.Manifest.Id}]: {ex.Message}", LogHelper.LogType.Error);
             }
 
+            // 设置面板注销：Shutdown 里的 UnregisterSettingsPanel() 依赖 _currentLoadingPluginId
+            // （仅在加载期间有值，卸载时为空），实际不会生效——这里按 id 显式移除，
+            // 避免已卸载/禁用的插件在工坊里仍能打开设置面板（其开关还能改注册表/设置文件）
+            _pluginSettingsPanels.Remove(pluginId);
+
             if (p.Manifest.EntryPoints != null)
             {
                 foreach (var ep in p.Manifest.EntryPoints)

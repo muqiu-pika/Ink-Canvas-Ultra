@@ -2203,9 +2203,18 @@ namespace Ink_Canvas
         /// </summary>
         private void SchedulePrebuildSettingsWindow()
         {
-            // 测试钩子：ICU_TEST_NO_PREBUILD=1 时跳过预构建（用于无头对比冷路径打开耗时）
-            if (Environment.GetEnvironmentVariable("ICU_TEST_NO_PREBUILD") == "1") return;
-            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(PrebuildSettingsWindow));
+            try
+            {
+                // 测试钩子：ICU_TEST_NO_PREBUILD=1 时跳过预构建（用于无头对比冷路径打开耗时）
+                if (Environment.GetEnvironmentVariable("ICU_TEST_NO_PREBUILD") == "1") return;
+                // 应用退出竞态：Dispatcher 已开始关闭时 BeginInvoke 会抛异常，静默跳过
+                if (Dispatcher.HasShutdownStarted) return;
+                Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(PrebuildSettingsWindow));
+            }
+            catch
+            {
+                // 调度失败不影响调用方（Closed 事件链/启动流程）
+            }
         }
 
         /// <summary>

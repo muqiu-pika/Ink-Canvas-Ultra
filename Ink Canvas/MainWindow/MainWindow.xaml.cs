@@ -3253,6 +3253,7 @@ namespace Ink_Canvas
         {
             try
             {
+                LogHelper.WriteLogToFile($"OpenDocumentWithPhotoCache 入口: {filePath}", LogHelper.LogType.Trace);
                 if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
 
                 // 1. 内存照片列表中已有该文档照片，无需重复加载/转换
@@ -3266,6 +3267,7 @@ namespace Ink_Canvas
                 }
 
                 var cacheState = GetDocumentPhotoCacheState(filePath);
+                LogHelper.WriteLogToFile($"OpenDocumentWithPhotoCache 缓存状态: {cacheState}", LogHelper.LogType.Trace);
                 if (cacheState == DocumentPhotoCacheState.Valid)
                 {
                     // 2. 已转换过且未修改：直接从缓存文件夹加载到照片列表
@@ -3297,7 +3299,9 @@ namespace Ink_Canvas
                     MessageBoxHelper.Show("未安装文档查看器插件，请前往插件工坊安装。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
+                LogHelper.WriteLogToFile("OpenDocumentWithPhotoCache 触发 document-open 路由", LogHelper.LogType.Trace);
                 host.TriggerRoute("document-open", filePath);
+                LogHelper.WriteLogToFile("OpenDocumentWithPhotoCache document-open 路由已返回（转换线程已启动）", LogHelper.LogType.Trace);
             }
             catch (Exception ex)
             {
