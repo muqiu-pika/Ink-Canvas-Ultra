@@ -2193,6 +2193,21 @@ namespace Ink_Canvas
         // 标记是否处于“空闲预构建”阶段：此阶段设置窗口在后台渲染、不淡入、渲染完成后隐藏
         internal static bool IsSettingsPrebuilding { get; set; }
 
+        /// <summary>预构建阶段计时（供 OnSettingsPrebuiltRendered 汇总日志用）。</summary>
+        private System.Diagnostics.Stopwatch _settingsPrebuildWatch;
+
+        /// <summary>
+        ///     在应用空闲时调度设置窗口预构建（应用启动完成后一次；设置窗口关闭后再次调度）。
+        ///     ApplicationIdle：等输入队列与高优先级工作清空后再解析 170KB XAML + 填充控件，
+        ///     预构建完成后点击"设置"即从缓存秒开。
+        /// </summary>
+        private void SchedulePrebuildSettingsWindow()
+        {
+            // 测试钩子：ICU_TEST_NO_PREBUILD=1 时跳过预构建（用于无头对比冷路径打开耗时）
+            if (Environment.GetEnvironmentVariable("ICU_TEST_NO_PREBUILD") == "1") return;
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(PrebuildSettingsWindow));
+        }
+
         /// <summary>
         /// 在应用空闲时预先构造并重渲染设置窗口，把“解析 170KB XAML + 首次布局/渲染”的
         /// 开销从“点击设置”挪到空闲时段，从而避免点击时的卡顿与黑屏闪烁。
@@ -2201,7 +2216,9 @@ namespace Ink_Canvas
         {
             if (_settingsWindowInstance != null) return;
             IsSettingsPrebuilding = true;
+            _settingsPrebuildWatch = System.Diagnostics.Stopwatch.StartNew();
             var w = new MW_Settings { Owner = this, ShowActivated = false };
+            long ctorMs = _settingsPrebuildWatch.ElapsedMilliseconds;
             // 预构建阶段在屏幕外 + 隐藏任务栏 + 透明渲染，避免启动时出现“窗口弹出后又自动关闭”的闪烁。
             // 用户点击设置时再移动到主窗口居中显示。
             // 注意：XAML 里声明了 WindowStartupLocation="CenterScreen"，若不改为 Manual，
@@ -2223,10 +2240,15 @@ namespace Ink_Canvas
                     _settingsWindowInstance = null;
                 }
                 Helpers.WindowMemoryHelper.ScheduleRelease();
+                SchedulePrebuildSettingsWindow();
             };
             // 与正常打开路径保持一致：先填充再 Show，避免屏外首帧也是空内容
             w.PrepareContentBeforeShow();
+            long prepareMs = _settingsPrebuildWatch.ElapsedMilliseconds - ctorMs;
             w.Show();
+            LogHelper.WriteLogToFile(
+                $"设置窗口预构建已启动：XAML 解析/构造 {ctorMs}ms + 内容填充 {prepareMs}ms，等待屏外首次渲染",
+                LogHelper.LogType.Trace);
         }
 
         /// <summary>
@@ -2273,6 +2295,8 @@ namespace Ink_Canvas
             {
                 IsSettingsPrebuilding = false;
                 w.Hide();
+                var totalMs = _settingsPrebuildWatch != null ? _settingsPrebuildWatch.ElapsedMilliseconds : 0;
+                LogHelper.WriteLogToFile($"设置窗口预构建完成（含屏外首次渲染共 {totalMs}ms），此后点击设置即从缓存秒开", LogHelper.LogType.Trace);
             }
         }
 
@@ -2283,6 +2307,7 @@ namespace Ink_Canvas
 
         internal void OpenSettingsWindow()
         {
+            var openWatch = System.Diagnostics.Stopwatch.StartNew();
             // 复用已存在的设置窗口实例（可能只是被隐藏/预构建缓存），点击即开，不再重复解析巨型 XAML
             if (_settingsWindowInstance != null)
             {
@@ -2297,6 +2322,7 @@ namespace Ink_Canvas
                 if (!w.IsVisible) w.Show();
                 // 置前交给统一弹出层：避免被插件工坊等其它弹出窗口固定遮挡
                 Helpers.PopupWindowLayerHelper.BringToFront(w);
+                LogHelper.WriteLogToFile($"设置窗口打开（缓存复用）耗时 {openWatch.ElapsedMilliseconds}ms", LogHelper.LogType.Trace);
                 return;
             }
 
@@ -2313,12 +2339,17 @@ namespace Ink_Canvas
                 }
                 // 关闭即释放内存：设置窗口不再长期缓存，延时后台 GC 回收其大 XAML 可视化树
                 Helpers.WindowMemoryHelper.ScheduleRelease();
+                // 关闭后调度空闲时重新预构建，用户下次点击"设置"仍能秒开
+                SchedulePrebuildSettingsWindow();
             };
             // 关键：先同步填充，再 Show。
             // Show() 会立刻让 DWM 呈现窗口，若此时内容未填好，用户第一眼看到的就是黑/空内容。
             settingsWindow.PrepareContentBeforeShow();
             settingsWindow.Show();
             Helpers.PopupWindowLayerHelper.BringToFront(settingsWindow);
+            LogHelper.WriteLogToFile(
+                $"设置窗口冷路径打开（未命中预构建缓存）耗时 {openWatch.ElapsedMilliseconds}ms——此路径应在预构建机制正常时极少出现",
+                LogHelper.LogType.Trace);
         }
 
         /// <summary>

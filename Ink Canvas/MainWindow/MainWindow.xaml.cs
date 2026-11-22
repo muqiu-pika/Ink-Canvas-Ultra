@@ -1367,6 +1367,25 @@ namespace Ink_Canvas
 
             LogHelper.WriteLogToFile("Ink Canvas Loaded", LogHelper.LogType.Event);
 
+            // 设置窗口预构建：应用空闲时后台解析 170KB XAML 并填充控件，
+            // 用户点击"设置"时从缓存秒开（原先每次打开都要同步冷构建，明显卡顿）
+            SchedulePrebuildSettingsWindow();
+
+            // 测试钩子：设置 ICU_TEST_OPENSETTINGS=1 时，启动 8 秒后自动打开设置窗口（无头验证打开耗时）
+            try
+            {
+                if (Environment.GetEnvironmentVariable("ICU_TEST_OPENSETTINGS") == "1")
+                {
+                    var openSettingsTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+                    openSettingsTimer.Tick += (s2, e2) =>
+                    {
+                        try { openSettingsTimer.Stop(); OpenSettingsWindow(); } catch { }
+                    };
+                    openSettingsTimer.Start();
+                }
+            }
+            catch { }
+
             // 测试钩子：设置 ICU_TEST_MULTITOUCH=1 时，启动后自动进入多指书写模式，
             // 用于无头自动化验证墨迹预览/跨线程渲染管线（普通用户环境变量不存在，行为不变）
             try
