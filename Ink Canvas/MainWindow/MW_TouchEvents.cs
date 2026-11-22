@@ -40,6 +40,7 @@ namespace Ink_Canvas
                 inkCanvas.TouchDown -= Main_Grid_TouchDown;
                 inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
                 isInMultiTouchMode = true;
+                LogHelper.WriteLogToFile("多指书写模式已激活（预览路径挂载）", LogHelper.LogType.Trace);
             }
         }
 
@@ -244,7 +245,12 @@ namespace Ink_Canvas
                         foreach (var s in strokeCollection)
                         {
                             bool committedByStraighten = false;
-                            try { committedByStraighten = TryCommitDeferredInkStraightenByPointer(stylusDeviceId, s); } catch { }
+                            try { committedByStraighten = TryCommitDeferredInkStraightenByPointer(stylusDeviceId, s); }
+                            catch (Exception straightenEx)
+                            {
+                                // 顿笔拉直是可选修饰特性：失败只丢弃拉直效果，不影响笔迹本身
+                                LogHelper.WriteLogToFile("顿笔拉直提交失败 | " + straightenEx.Message, LogHelper.LogType.Trace);
+                            }
                             if (committedByStraighten)
                             {
                                 deferredStraightenStrokes.Add(s);
@@ -257,6 +263,8 @@ namespace Ink_Canvas
                         {
                             inkCanvas.Children.Remove(visualCanvas);
                         }
+                        // 跨线程渲染：交接瞬间清空渲染线程侧的活动段预览，避免与真笔迹短暂叠加
+                        try { visual?.FinishPreview(); } catch { }
 
                         foreach (var s in strokeCollection)
                         {
@@ -265,7 +273,11 @@ namespace Ink_Canvas
                             {
                                 inkCanvas_StrokeCollected(inkCanvas, new InkCanvasStrokeCollectedEventArgs(s));
                             }
-                            catch { }
+                            catch (Exception ex)
+                            {
+                                // 墨迹核心路径：压感/形状识别失败要留痕
+                                LogHelper.WriteLogToFile("笔迹收笔处理失败 | " + ex.Message, LogHelper.LogType.Warning);
+                            }
                         }
                     }
                     else
@@ -304,7 +316,11 @@ namespace Ink_Canvas
                 {
                     inkCanvas_StrokeCollected(inkCanvas, new InkCanvasStrokeCollectedEventArgs(stroke));
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    // 墨迹核心路径：压感/形状识别失败要留痕
+                    LogHelper.WriteLogToFile("fallback 笔迹收笔处理失败 | " + ex.Message, LogHelper.LogType.Warning);
+                }
 
                 LogHelper.WriteLogToFile("Stylus stroke committed by fallback (no preview visual)", LogHelper.LogType.Info);
             }
@@ -365,7 +381,10 @@ namespace Ink_Canvas
                             foreach (var stroke in expired) _recentDrawnStrokes.Remove(stroke);
                         }
                     }
-                    catch { }
+                    catch
+                    {
+                        // ignore：笔迹去重字典的清理是尽力而为的内部簿记，失败无副作用
+                    }
                 };
             }
             catch (Exception ex)
@@ -457,6 +476,12 @@ namespace Ink_Canvas
 
         private void CleanupTrackedStylus(int stylusDeviceId)
         {
+            // 跨线程渲染：清理轨迹时同步清空渲染线程侧预览内容
+            StrokeVisual trackedVisual;
+            if (StrokeVisualList.TryGetValue(stylusDeviceId, out trackedVisual) && trackedVisual != null)
+            {
+                try { trackedVisual.FinishPreview(); } catch { }
+            }
             try
             {
                 if (VisualCanvasList.TryGetValue(stylusDeviceId, out var visualCanvas) && visualCanvas != null)

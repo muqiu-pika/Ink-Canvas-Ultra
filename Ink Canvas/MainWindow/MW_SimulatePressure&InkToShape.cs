@@ -133,10 +133,37 @@ namespace Ink_Canvas
                             ProcessRectangleGuideLines(currentStroke);
                             var strokeReco = new StrokeCollection();
                             var result = InkRecognizeHelper.RecognizeShape(newStrokes);
-                            // 修正：防止result为null或InkDrawingNode为null时抛出异常
+                            // 增量化：圆/椭圆搜索循环原先对每个后缀子集都做一次
+                            // InkAnalyzer.Analyze（同步 COM 调用，收笔后最多 5 次全量分析，批注密集时开销显著）。
+                            // 这里加几何预筛：后缀内全部笔迹都是近直线段时，InkAnalyzer 不可能判定为
+                            // Circle/Ellipse（圆需要曲率），直接跳过该次分析——直线为主的批注场景
+                            // 每笔分析次数从最多 5 次降到 1-2 次。
+                            // 注意判定必须取"严格直线"语义（点数 >=10 且已通过三点偏差检查）：
+                            // IsPotentialStraightLine 对 5~9 点的笔迹不做偏差检查（只要弦长够远就算直线），
+                            // 快画的少点开放弧线会被误判为直线而漏识别 Circle/Ellipse——预筛额外要求
+                            // Count >= 10，点数不足或过短的笔迹一律照常分析，宁可多分析也不漏识别。
+                            var straightLineCache = new Dictionary<Stroke, bool>();
                             for (int i = newStrokes.Count - 1; i >= 0; i--)
                             {
                                 strokeReco.Add(newStrokes[i]);
+
+                                bool suffixAllStraight = true;
+                                foreach (var s in strokeReco)
+                                {
+                                    bool isStraight;
+                                    if (!straightLineCache.TryGetValue(s, out isStraight))
+                                    {
+                                        isStraight = s.StylusPoints.Count >= 10 && IsPotentialStraightLine(s);
+                                        straightLineCache[s] = isStraight;
+                                    }
+                                    if (!isStraight)
+                                    {
+                                        suffixAllStraight = false;
+                                        break;
+                                    }
+                                }
+                                if (suffixAllStraight) continue;
+
                                 var newResult = InkRecognizeHelper.RecognizeShape(strokeReco);
                                 if (newResult != null && newResult.InkDrawingNode != null &&
                                     (newResult.InkDrawingNode.GetShapeName() == "Circle" || newResult.InkDrawingNode.GetShapeName() == "Ellipse"))
@@ -421,6 +448,10 @@ namespace Ink_Canvas
                     _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, (Action)InkToShapeProcess);
                 }
 
+                // 显式契约优先：预览采样阶段已实时模拟压感的笔迹，跳过旧的"收笔后按速度重算"，
+                // 保证所见即所得（原先用"压力值≠0.5"猜测，模拟结果恰为 0.5 时会被误判后二次重算）。
+                if (StrokeVisual.IsPressureSimulated(e.Stroke)) return;
+
                 foreach (StylusPoint stylusPoint in e.Stroke.StylusPoints)
                 {
                     if ((stylusPoint.PressureFactor > 0.501 || stylusPoint.PressureFactor < 0.5) && stylusPoint.PressureFactor != 0)
@@ -437,8 +468,10 @@ namespace Ink_Canvas
                 {
                     if (e.Stroke.StylusPoints.Count > 3)
                     {
-                        Random random = new Random();
-                        double _speed = GetPointSpeed(e.Stroke.StylusPoints[random.Next(0, e.Stroke.StylusPoints.Count - 1)].ToPoint(), e.Stroke.StylusPoints[random.Next(0, e.Stroke.StylusPoints.Count - 1)].ToPoint(), e.Stroke.StylusPoints[random.Next(0, e.Stroke.StylusPoints.Count - 1)].ToPoint());
+                        // 原 Random 抽 3 个点算速度：同一条笔迹每次重算种子都不同；
+                        // 改为首/中/末三个确定点，同笔迹种子稳定
+                        var pts = e.Stroke.StylusPoints;
+                        double _speed = GetPointSpeed(pts[0].ToPoint(), pts[pts.Count / 2].ToPoint(), pts[pts.Count - 1].ToPoint());
 
                         RandWindow.randSeed = (int)(_speed * 100000 * 1000);
                     }

@@ -199,8 +199,11 @@ namespace Ink_Canvas
 
         void SymbolIconEmoji_MouseUp(object sender, MouseButtonEventArgs e)
         {
-            // 只响应左键，右键由 PreviewMouseRightButtonDown 处理
-            if (e.ChangedButton != MouseButton.Left) return;
+            // 只响应左键，右键由 PreviewMouseRightButtonDown 处理。
+            // e == null 来自 HotKey_Hide（隐藏/显示热键）的复用调用，视作左键点击；
+            // 原先此处直接解引用 e.ChangedButton，热键一按就 NullReferenceException
+            //（方法后半段本就有 e is null 的防护，说明热键复用是本意，顶部守卫漏写了）
+            if (e != null && e.ChangedButton != MouseButton.Left) return;
 
             // 如果该鼠标事件来自触屏提升，则忽略
             if (_emojiBtnTouchHandled)

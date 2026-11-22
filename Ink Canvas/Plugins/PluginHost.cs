@@ -248,6 +248,74 @@ namespace Ink_Canvas.Plugins
             catch { }
         }
 
+        // ===== 插件路由异常熔断 =====
+        // 同一插件在时间窗内路由处理器连续抛异常达阈值 → 本次会话内卸载该插件，
+        // 防止坏插件反复拖垮宿主。设计取舍：
+        //  1) 仅会话内卸载（UnloadPlugin），不写 plugins.json 持久化禁用——避免偶发异常
+        //     导致插件被永久禁用、重启后用户以为插件"消失"；重启即可恢复，更保守。
+        //  2) 计数与卸载判定在同一把锁内，避免多线程并发路由时计数错乱或重复卸载。
+        //  3) 阈值放宽到 10 秒 5 次，降低对偶发/突发异常的误伤。
+        private static readonly TimeSpan RouteBreakerWindow = TimeSpan.FromSeconds(10);
+        private const int RouteBreakerThreshold = 5;
+        private readonly object _routeBreakerLock = new object();
+        private readonly Dictionary<string, RouteFailureRecord> _routeFailures =
+            new Dictionary<string, RouteFailureRecord>(StringComparer.OrdinalIgnoreCase);
+
+        private sealed class RouteFailureRecord
+        {
+            public int Count;
+            public DateTime WindowStartUtc;
+        }
+
+        private void HandleRouteHandlerFailure(string route)
+        {
+            try
+            {
+                string pluginId;
+                // 路由归属表由宿主加载/卸载流程维护（通常在 UI 线程），此处只读快照；
+                // 读不到则无法归属，放弃熔断
+                _routeOwners.TryGetValue(route, out pluginId);
+                if (string.IsNullOrEmpty(pluginId)) return;
+
+                bool shouldUnload = false;
+                var nowUtc = DateTime.UtcNow;
+                lock (_routeBreakerLock)
+                {
+                    RouteFailureRecord record;
+                    if (!_routeFailures.TryGetValue(pluginId, out record))
+                    {
+                        record = new RouteFailureRecord { WindowStartUtc = nowUtc };
+                        _routeFailures[pluginId] = record;
+                    }
+
+                    if (nowUtc - record.WindowStartUtc > RouteBreakerWindow)
+                    {
+                        record.WindowStartUtc = nowUtc;
+                        record.Count = 0;
+                    }
+                    record.Count++;
+                    if (record.Count >= RouteBreakerThreshold)
+                    {
+                        _routeFailures.Remove(pluginId);
+                        shouldUnload = true;
+                    }
+                }
+                if (!shouldUnload) return;
+
+                // 达到阈值：仅本次会话卸载，不持久化禁用（重启可恢复）。
+                // UnloadPlugin 会调用 Shutdown 并移除该插件全部路由/UI，防止坏路由被继续调用。
+                LogHelper.WriteLogToFile(
+                    $"plugin 异常频繁，已在本会话卸载 [{pluginId}]（{RouteBreakerThreshold} 次异常 / {RouteBreakerWindow.TotalSeconds:0} 秒，路由 {route}）；重启软件可重新加载",
+                    LogHelper.LogType.Warning);
+                try { ShowNotification($"插件 {pluginId} 异常频繁，已在本次会话中卸载（重启软件可恢复）"); } catch { }
+                try { UnloadPlugin(pluginId); } catch { }
+            }
+            catch
+            {
+                // 熔断兜底逻辑自身不应再抛出
+            }
+        }
+
         public bool TriggerRoute(string route, object parameter = null)
         {
             if (string.IsNullOrEmpty(route)) return false;
@@ -257,6 +325,7 @@ namespace Ink_Canvas.Plugins
                 try { return pluginHandler(parameter); } catch (Exception ex)
                 {
                     LogHelper.WriteLogToFile($"plugin 路由处理器异常 [{route}]: {ex.Message}", LogHelper.LogType.Error);
+                    HandleRouteHandlerFailure(route);
                 }
             }
 
@@ -511,24 +580,43 @@ namespace Ink_Canvas.Plugins
             return _pluginSettingsPanels.TryGetValue(pluginId, out var factory) ? factory : null;
         }
 
+        // 以下 4 个事件触发器统一包 try/catch：插件订阅者的未捕获异常不再击穿主程序
+        //（与 RaisePenColorsChanged / TriggerRoute 的防护对齐）
+
         public void RaiseBoardModeChanged(int newMode)
         {
-            BoardModeChanged?.Invoke(this, new BoardModeChangedEventArgs { NewMode = newMode });
+            try { BoardModeChanged?.Invoke(this, new BoardModeChangedEventArgs { NewMode = newMode }); }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile("plugin BoardModeChanged 处理器异常 | " + ex.Message, LogHelper.LogType.Warning);
+            }
         }
 
         public void RaiseElementSelectionChanged(IReadOnlyList<UIElement> selected)
         {
-            ElementSelectionChanged?.Invoke(this, new PluginElementSelectionChangedEventArgs { SelectedElements = selected });
+            try { ElementSelectionChanged?.Invoke(this, new PluginElementSelectionChangedEventArgs { SelectedElements = selected }); }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile("plugin ElementSelectionChanged 处理器异常 | " + ex.Message, LogHelper.LogType.Warning);
+            }
         }
 
         public void RaiseElementRemoved(UIElement element)
         {
-            ElementRemoved?.Invoke(this, new PluginElementEventArgs { Element = element });
+            try { ElementRemoved?.Invoke(this, new PluginElementEventArgs { Element = element }); }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile("plugin ElementRemoved 处理器异常 | " + ex.Message, LogHelper.LogType.Warning);
+            }
         }
 
         public void RaiseElementTransformed(UIElement element)
         {
-            ElementTransformed?.Invoke(this, new PluginElementEventArgs { Element = element });
+            try { ElementTransformed?.Invoke(this, new PluginElementEventArgs { Element = element }); }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile("plugin ElementTransformed 处理器异常 | " + ex.Message, LogHelper.LogType.Warning);
+            }
         }
 
         public void RaisePenColorsChanged()

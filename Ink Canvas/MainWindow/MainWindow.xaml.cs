@@ -608,6 +608,10 @@ namespace Ink_Canvas
         private readonly object _pendingSaveTasksLock = new object();
         private readonly System.Collections.Generic.List<System.Threading.Tasks.Task> _pendingSaveTasks =
             new System.Collections.Generic.List<System.Threading.Tasks.Task>();
+        // 进行中的 .icart 后台写盘任务（手动保存/截图自动保存），退出时等待完成
+        private readonly object _pendingStrokeSaveTasksLock = new object();
+        private readonly System.Collections.Generic.List<System.Threading.Tasks.Task> _pendingStrokeSaveTasks =
+            new System.Collections.Generic.List<System.Threading.Tasks.Task>();
         // 照片列表交互：右键/长按弹出的操作覆盖层
         private FrameworkElement _activePhotoActionOverlay;
         private bool _isReorderingPhotos = false;
@@ -1362,7 +1366,28 @@ namespace Ink_Canvas
                 AppVersionTextBlock.Text = AutoUpdateHelper.GetDisplayVersion();
 
             LogHelper.WriteLogToFile("Ink Canvas Loaded", LogHelper.LogType.Event);
-            
+
+            // 测试钩子：设置 ICU_TEST_MULTITOUCH=1 时，启动后自动进入多指书写模式，
+            // 用于无头自动化验证墨迹预览/跨线程渲染管线（普通用户环境变量不存在，行为不变）
+            try
+            {
+                if (Environment.GetEnvironmentVariable("ICU_TEST_MULTITOUCH") == "1")
+                {
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                    {
+                        try
+                        {
+                            if (!isInMultiTouchMode) BorderMultiTouchMode_MouseUp(null, null);
+                        }
+                        catch (Exception engageEx)
+                        {
+                            LogHelper.WriteLogToFile("测试钩子激活多指模式失败 | " + engageEx.Message, LogHelper.LogType.Warning);
+                        }
+                    }));
+                }
+            }
+            catch { }
+
             InitializeCameraDeviceManager();
 
             // 初始化笔迹图库：把「我的图库」区块挂进两个图形面板，并监听落笔插入
@@ -1447,6 +1472,8 @@ namespace Ink_Canvas
             try { SaveDocumentPageIfNeeded(CurrentWhiteboardIndex, sync: true); } catch { }
             // 等待其余白板页（换页/防抖时触发）的后台写盘任务全部完成，避免退出时被中断丢失
             try { WaitForPendingDocumentSaves(); } catch { }
+            // 等待进行中的 .icart 后台写盘任务（手动保存/截图自动保存）完成
+            try { WaitForPendingStrokeSaves(); } catch { }
             if (!CloseIsFromButton && Settings.Advanced.IsSecondConfimeWhenShutdownApp)
             {
                 e.Cancel = true;
@@ -1470,6 +1497,8 @@ namespace Ink_Canvas
         private void Window_Closed(object sender, EventArgs e)
         {
             LogHelper.WriteLogToFile("Ink Canvas closed", LogHelper.LogType.Event);
+            // 退出前强制落盘设置（含取消挂起的防抖）：防止 500ms 窗口期内的设置变更随进程退出丢失
+            try { SaveSettingsToFileNow(); } catch { }
             // 关闭被缓存/隐藏的设置窗口：隐藏窗口在 WPF 中仍属“已打开”，
             // 不显式关闭会阻止应用退出（默认 ShutdownMode 为 OnLastWindowClose），内存也无法释放
             try { CloseCachedSettingsWindow(); } catch { }
@@ -1477,6 +1506,8 @@ namespace Ink_Canvas
             // 停止并释放所有后台定时器：System.Timers.Timer 的 Elapsed 处理函数持有本窗口引用，
             // 若窗口关闭后仍在运行，会阻止主窗口与其可视化树、以及各附属窗口被回收。
             StopAllBackgroundTimers();
+            // 关闭跨线程墨迹预览的渲染线程
+            try { Helpers.StrokeVisual.ShutdownPreviewRenderer(); } catch { }
             // 反订阅全局系统事件（应用级事件链会持有本窗口引用）
             try { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged; } catch { }
             UnhookInputDeviceNotifications();
@@ -1487,7 +1518,9 @@ namespace Ink_Canvas
             cameraDeviceManager?.Dispose();
             // 释放照片列表大图内存并主动回收，减少退出/关闭时的内存占用
             try { ReleaseAllCapturedPhotoMemory(); } catch { }
-            try { GC.Collect(); GC.WaitForPendingFinalizers(); } catch { }
+            // 原先此处有 GC.Collect()+WaitForPendingFinalizers：进程即将退出，UI 线程上的
+            // 阻塞式全量收集毫无收益（可减 10-50ms 的关闭卡顿），已移除。
+            // 运行期后台线程的延迟收集见 WindowMemoryHelper.ScheduleRelease。
         }
 
         /// <summary>
@@ -2466,6 +2499,41 @@ namespace Ink_Canvas
             catch (Exception ex)
             {
                 LogHelper.WriteLogToFile($"等待文档页保存任务完成超时/异常: {ex.Message}", LogHelper.LogType.Trace);
+            }
+        }
+
+        /// <summary>
+        /// 跟踪一个 .icart 后台写盘任务（完成即自动移出列表）。
+        /// </summary>
+        private void TrackPendingStrokeSave(System.Threading.Tasks.Task task)
+        {
+            if (task == null) return;
+            lock (_pendingStrokeSaveTasksLock)
+            {
+                _pendingStrokeSaveTasks.Add(task);
+                _pendingStrokeSaveTasks.RemoveAll(t => t.IsCompleted);
+            }
+            task.ContinueWith(t =>
+            {
+                lock (_pendingStrokeSaveTasksLock) { _pendingStrokeSaveTasks.Remove(t); }
+            }, TaskContinuationOptions.ExecuteSynchronously);
+        }
+
+        /// <summary>
+        /// 等待所有进行中的 .icart 后台写盘任务完成（软件退出前调用）。
+        /// </summary>
+        private void WaitForPendingStrokeSaves()
+        {
+            System.Threading.Tasks.Task[] tasks;
+            lock (_pendingStrokeSaveTasksLock) { tasks = _pendingStrokeSaveTasks.ToArray(); }
+            if (tasks.Length == 0) return;
+            try
+            {
+                System.Threading.Tasks.Task.WaitAll(tasks, 3000);
+            }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile($"等待墨迹保存任务完成超时/异常: {ex.Message}", LogHelper.LogType.Trace);
             }
         }
 

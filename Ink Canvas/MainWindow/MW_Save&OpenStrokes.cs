@@ -295,31 +295,85 @@ namespace Ink_Canvas
                 string savePathWithName = savePath + @"\" + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff")
                     + (currentMode != 0 ? " Page-" + CurrentWhiteboardIndex + " StrokesCount-" + inkCanvas.Strokes.Count + ".icart" : ".icart");
 
-                using (FileStream fs = new FileStream(savePathWithName, FileMode.Create))
-                using (var archive = new ZipArchive(fs, ZipArchiveMode.Create))
+                // ==== UI 线程只做毫秒级内存快照，ZipArchive 写盘全部交给后台任务 ====
+                // 原先在 UI 线程同步建 zip（含图片归档拷贝），PPT 大页面含图片时有可感知卡顿。
+                // Strokes.Save / XamlWriter.Save / 控件树遍历必须留在 UI 线程（DispatcherObject 线程亲和），
+                // 完成后得到不可变的内存缓冲/路径列表，后台线程只做纯磁盘 IO。
+                byte[] strokesData;
+                using (var ms = new MemoryStream())
                 {
-                    var strokesEntry = archive.CreateEntry("strokes.icstk");
-                    using (var strokesStream = strokesEntry.Open())
+                    inkCanvas.Strokes.Save(ms);
+                    strokesData = ms.ToArray();
+                }
+
+                var serializableCanvas = CreateSerializableCanvasForSnapshot();
+                byte[] elementsData;
+                using (var ms = new MemoryStream())
+                {
+                    XamlWriter.Save(serializableCanvas, ms);
+                    elementsData = ms.ToArray();
+                }
+
+                // 依赖文件路径快照（与原 SaveRelatedUrlFilesForCanvas 相同的取数逻辑，UI 线程读控件树）
+                var dependencyFiles = new System.Collections.Generic.List<string>();
+                foreach (UIElement element in serializableCanvas.Children)
+                {
+                    string localPath = null;
+                    if (element is Image image && image.Source is BitmapImage bitmapImage && bitmapImage.UriSource != null)
                     {
-                        inkCanvas.Strokes.Save(strokesStream);
+                        localPath = bitmapImage.UriSource.LocalPath;
+                    }
+                    else if (element is MediaElement mediaElement && mediaElement.Source != null)
+                    {
+                        localPath = mediaElement.Source.LocalPath;
                     }
 
-                    var elementsEntry = archive.CreateEntry("elements.xaml");
-                    using (var elementsStream = elementsEntry.Open())
+                    if (!string.IsNullOrEmpty(localPath) && File.Exists(localPath))
                     {
-                        var serializableCanvas = CreateSerializableCanvasForSnapshot();
-                        XamlWriter.Save(serializableCanvas, elementsStream);
-                    }
-
-                    // Save related URL files based on serializable canvas
-                    var serializableCanvasForFiles = CreateSerializableCanvasForSnapshot();
-                    SaveRelatedUrlFilesForCanvas(archive, serializableCanvasForFiles);
-
-                    if (newNotice)
-                    {
-                        ShowNotificationAsync("墨迹及元素成功保存至 " + savePathWithName);
+                        dependencyFiles.Add(localPath);
                     }
                 }
+
+                var dispatcher = Dispatcher;
+                var saveTask = Task.Run(() =>
+                {
+                    try
+                    {
+                        using (FileStream fs = new FileStream(savePathWithName, FileMode.Create))
+                        using (var archive = new ZipArchive(fs, ZipArchiveMode.Create))
+                        {
+                            var strokesEntry = archive.CreateEntry("strokes.icstk");
+                            using (var strokesStream = strokesEntry.Open())
+                            {
+                                strokesStream.Write(strokesData, 0, strokesData.Length);
+                            }
+
+                            var elementsEntry = archive.CreateEntry("elements.xaml");
+                            using (var elementsStream = elementsEntry.Open())
+                            {
+                                elementsStream.Write(elementsData, 0, elementsData.Length);
+                            }
+
+                            foreach (var filePath in dependencyFiles)
+                            {
+                                AddFileToArchive(archive, filePath, "File Dependency");
+                            }
+                        }
+
+                        if (newNotice)
+                        {
+                            dispatcher.BeginInvoke(new Action(() =>
+                                ShowNotificationAsync("墨迹及元素成功保存至 " + savePathWithName)));
+                        }
+                    }
+                    catch (Exception Ex)
+                    {
+                        LogHelper.WriteLogToFile("墨迹及元素保存失败 | " + Ex.ToString(), LogHelper.LogType.Error);
+                        dispatcher.BeginInvoke(new Action(() => ShowNotificationAsync("墨迹及元素保存失败！")));
+                    }
+                });
+                // 跟踪后台写盘任务，退出时等待完成，防止进程终止时写盘被中断导致 .icart 损坏
+                TrackPendingStrokeSave(saveTask);
             }
             catch (Exception Ex)
             {
@@ -459,7 +513,11 @@ namespace Ink_Canvas
                                                             }
                                                         }
                                                     }
-                                                    catch { }
+                                                    catch (Exception imgEx)
+                                                    {
+                                                        // 会话恢复路径：单个图片加载失败不应中断整体恢复，但需留痕
+                                                        LogHelper.WriteLogToFile("会话恢复图片加载失败 | " + imgEx.Message, LogHelper.LogType.Trace);
+                                                    }
                                                 }
                                                 if (clonedChild is MediaElement mediaElement)
                                                 {

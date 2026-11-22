@@ -1559,30 +1559,57 @@ namespace Ink_Canvas
 
         #endregion
 
+        // ==== 设置保存防抖 ====
+        // 设置页每个开关都会调 SaveSettingsToFile()（全仓 145 处），原先每次都做全量 JSON
+        // 序列化 + 同步写盘：连续切换 N 个开关 = N 次全量写。现在 500ms 窗口内的多次调用
+        // 合并为一次（常见的合并写/防抖模式）。
+        // 关键路径（窗口关闭、崩溃静默重启）用 SaveSettingsToFileNow() 强制即时写盘。
+        private const int SettingsSaveDebounceMs = 500;
+        private static readonly object _settingsSaveTimerLock = new object();
+        private static System.Timers.Timer _settingsSaveTimer;
+
+        /// <summary>防抖保存：标脏并调度 500ms 延迟合并写；调用点签名与原同步版一致。</summary>
         public static void SaveSettingsToFile()
         {
-            if (!_settingsReadyForSave)
+            if (IsStartupSaveBlocked()) return;
+
+            lock (_settingsSaveTimerLock)
             {
-                try
+                if (_settingsSaveTimer == null)
                 {
-                    string probeFile = App.UserDataPath + settingsFileName;
-                    string legacyFile = App.RootPath + settingsFileName;
-                    if (File.Exists(probeFile) || File.Exists(legacyFile))
-                    {
-                        // 只在首次拦截时记录一条：启动早期（插件初始化等）的保存是正常的
-                        // 可恢复路径，无需每次启动都刷日志
-                        if (!_startupSaveBlockedLogged)
-                        {
-                            _startupSaveBlockedLogged = true;
-                            LogHelper.WriteLogToFile(
-                                "已拦截启动早期的设置保存（设置尚未载入，避免默认值覆盖用户配置）",
-                                LogHelper.LogType.Info);
-                        }
-                        return;
-                    }
+                    _settingsSaveTimer = new System.Timers.Timer(SettingsSaveDebounceMs) { AutoReset = false };
+                    _settingsSaveTimer.Elapsed += SettingsSaveTimer_Elapsed;
                 }
-                catch { }
+                _settingsSaveTimer.Stop();
+                _settingsSaveTimer.Start();
             }
+        }
+
+        private static void SettingsSaveTimer_Elapsed(object sender, System.Timers.ElapsedEventArgs e)
+        {
+            // 回调在线程池线程：序列化+落盘回 UI 线程执行，避免与设置对象变更并发（读到撕裂状态）。
+            // 应用退出中（Application.Current 为 null）时直接在当前线程写：退出路径随后还有
+            // SaveSettingsToFileNow 兜底。
+            var app = System.Windows.Application.Current;
+            if (app != null)
+            {
+                // 用 Normal 而非 Background：书写时输入/渲染优先级持续较高，
+                // Background 可能被长时间饿死导致设置迟迟不落盘；一次序列化耗时很短，Normal 足够轻量。
+                app.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Normal,
+                    new Action(SaveSettingsToFileNow));
+            }
+            else
+            {
+                SaveSettingsToFileNow();
+            }
+        }
+
+        /// <summary>立即保存设置并取消挂起的防抖（关机/崩溃重启等关键路径使用）。</summary>
+        public static void SaveSettingsToFileNow()
+        {
+            if (IsStartupSaveBlocked()) return;
+
+            try { lock (_settingsSaveTimerLock) { if (_settingsSaveTimer != null) _settingsSaveTimer.Stop(); } } catch { }
 
             string text = JsonConvert.SerializeObject(Settings, Formatting.Indented);
 
@@ -1611,6 +1638,35 @@ namespace Ink_Canvas
                     LogHelper.WriteLogToFile($"MW_Settings | Error saving settings to legacy path: {ex2.Message}", LogHelper.LogType.Error);
                 }
             }
+        }
+
+        /// <summary>
+        ///     启动早期拦截：设置尚未载入时，若已存在配置文件则阻止保存（避免默认值覆盖用户配置）。
+        ///     与原实现语义一致：文件不存在（首次运行）时不拦截，允许落盘。
+        /// </summary>
+        private static bool IsStartupSaveBlocked()
+        {
+            if (_settingsReadyForSave) return false;
+            try
+            {
+                string probeFile = App.UserDataPath + settingsFileName;
+                string legacyFile = App.RootPath + settingsFileName;
+                if (File.Exists(probeFile) || File.Exists(legacyFile))
+                {
+                    // 只在首次拦截时记录一条：启动早期（插件初始化等）的保存是正常的
+                    // 可恢复路径，无需每次启动都刷日志
+                    if (!_startupSaveBlockedLogged)
+                    {
+                        _startupSaveBlockedLogged = true;
+                        LogHelper.WriteLogToFile(
+                            "已拦截启动早期的设置保存（设置尚未载入，避免默认值覆盖用户配置）",
+                            LogHelper.LogType.Info);
+                    }
+                    return true;
+                }
+            }
+            catch { }
+            return false;
         }
 
         private static void AtomicWriteAllText(string targetPath, string content)

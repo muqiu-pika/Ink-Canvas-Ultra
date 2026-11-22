@@ -28,6 +28,22 @@ namespace Ink_Canvas
         private int _isCheckingPptCom = 0;
         private DateTime _suspendPptComCheckUntilUtc = DateTime.MinValue;
 
+        // COM 连接代次：每次发起连接 +1；超时熔断时也 +1 使在途任务作废。
+        // 后台 worker 只在"提交瞬间代次仍匹配"时才把 COM 引用写回静态字段，
+        // 杜绝超时后置空引用又被旧任务写回、事件订阅泄漏、退避后并发连接的问题。
+        private int _pptComConnectGeneration;
+        // 提交锁：把"代次递增+置空"与"代次校验+写回"做成互斥，消除两者的交错竞态。
+        // 锁内仅做纯托管字段赋值（无 COM 调用），不会长时间占用。
+        private readonly object _pptComCommitLock = new object();
+        // 最近一次发起的连接任务：超时熔断后任务无法真正取消（挂死的 COM 调用无法中止），
+        // 但通过"上一个任务未完成前不再发起新任务"，把泄漏的线程池线程封顶为 1 个；
+        // 挂死调用若最终返回（如 WPS 恢复响应），任务完成，后续重试自然恢复。
+        private Task _pptComConnectTask;
+        private bool IsPptComConnectGenerationCurrent(int generation)
+        {
+            return generation == Volatile.Read(ref _pptComConnectGeneration);
+        }
+
         private void ToggleSwitchSupportWPS_Toggled(object sender, RoutedEventArgs e)
         {
             if (!isLoaded) return;
@@ -335,13 +351,48 @@ namespace Ink_Canvas
                 // WPS/Office 一旦无响应（重装后首次启动、许可/升级对话框阻塞等），
                 // 整个画板 UI 就会被卡死——表现为提示框弹出后按钮全部失灵、无法退出、书写偶发延迟。
                 // 后台线程完成后只把纯托管结果带回 UI 线程创建提示框。
-                PptComConnectResult result = await Task.Run(() => ConnectPptComFromWorker(slideShowEndBtnVisible));
+                //
+                // COM 熔断：后台连接任务带超时——WPS/Office 真正卡死时
+                // Task 永不返回，_isCheckingPptCom 会永久锁死、PPT 检测失灵。超时后：
+                // 暂停检测（退避时长随连卡次数递增）→ 置空 COM 托管引用 → 提示用户。
+                // 代次令牌：发起连接即领号；超时作废该号，旧 worker 醒来后拒绝提交 COM 引用。
+                // 泄漏防护：上一个连接任务若仍在运行（疑似 COM 挂死），不再叠加新的线程池任务，
+                // 顺延退避窗口等待其完成——同时最多存在 1 个挂死任务，避免每次退避重试泄漏一个线程。
+                var previousConnectTask = _pptComConnectTask;
+                if (previousConnectTask != null && !previousConnectTask.IsCompleted)
+                {
+                    _suspendPptComCheckUntilUtc = DateTime.UtcNow.AddMilliseconds(PptComHangBaseSuspendMs);
+                    return;
+                }
+                int connectGeneration = Interlocked.Increment(ref _pptComConnectGeneration);
+                var connectTask = Task.Run(() => ConnectPptComFromWorker(slideShowEndBtnVisible, connectGeneration));
+                _pptComConnectTask = connectTask;
+                // 断言异常：仅记录，避免未观察异常在 GC 终结时冒泡（不重复处理，正常路径由下方读取）。
+                _ = connectTask.ContinueWith(t =>
+                {
+                    try { LogHelper.WriteLogToFile("PPT COM 连接后台任务异常: " + t.Exception?.GetBaseException()?.Message, LogHelper.LogType.Trace); } catch { }
+                }, TaskContinuationOptions.OnlyOnFaulted);
+
+                var completedTask = await Task.WhenAny(connectTask, Task.Delay(PptComConnectTimeoutMs));
+                if (completedTask.Id != connectTask.Id)
+                {
+                    // 先作废在途任务（代次++），再清理引用：旧任务即便此后从 COM 调用返回，
+                    // 提交时校验代次不通过，只会释放自己本地的 RCW，绝不会写回静态字段。
+                    // 代次递增与置空均在 HandlePptComHang 的提交锁内完成，与 worker 提交互斥。
+                    HandlePptComHang();
+                    return;
+                }
+                // 正常完成：若任务 fault，.Result 会抛 AggregateException 落入下方 catch，
+                // timerCheckPPT 会重启；这里不额外吞异常，保留既有语义。
+                PptComConnectResult result = connectTask.Result;
 
                 if (result == null || !result.Connected) return;
                 if (pptApplication == null || presentation == null || slides == null) return;
 
                 // 连接成功：停止周期性检测（PresentationClose / 设置开关会重新启动）
                 timerCheckPPT.Stop();
+                _pptComHangStreak = 0;
+                _pptComHangNotified = false;
 
                 if (Settings.PowerPointSettings.IsNotifyPreviousPage && result.LastViewedPage > 0)
                 {
@@ -465,6 +516,48 @@ namespace Ink_Canvas
             }
         }
 
+        // ==== PPT COM 熔断参数 ====
+        private const int PptComConnectTimeoutMs = 8000;        // 单次连接尝试超时：超时视为 WPS/Office 无响应
+        private const int PptComHangBaseSuspendMs = 30000;      // 首次卡死后的暂停时长（后续按 2^n 退避）
+        private const int PptComHangMaxSuspendMs = 300000;      // 退避上限 5 分钟
+        private int _pptComHangStreak;                          // 连续卡死次数（连接成功即清零）
+        private bool _pptComHangNotified;                       // 同一卡死周期内只提示一次，避免连环弹窗
+
+        /// <summary>
+        /// COM 连接超时（疑似 WPS/Office 无响应）时的熔断：暂停检测并按指数退避、
+        /// 递增代次作废旧任务并置空 COM 托管引用（只做托管侧清空，不做事件退订——退订本身是 COM 调用，
+        /// 在服务无响应时会阻塞 UI 线程；完整的退订+重连由下一轮 ConnectPptComFromWorker 的既有逻辑处理），
+        /// 并提示用户检查/重开放映。
+        /// 代次递增与置空在提交锁内完成，与 worker 的提交互斥：不会出现"置空后又被旧任务写回"。
+        /// </summary>
+        private void HandlePptComHang()
+        {
+            _pptComHangStreak++;
+            int suspendMs = Math.Min(PptComHangBaseSuspendMs << Math.Min(_pptComHangStreak - 1, 5), PptComHangMaxSuspendMs);
+            _suspendPptComCheckUntilUtc = DateTime.UtcNow.AddMilliseconds(suspendMs);
+
+            LogHelper.WriteLogToFile(
+                $"PPT COM 连接超时（>{PptComConnectTimeoutMs}ms，疑似 WPS/Office 无响应），暂停检测 {suspendMs / 1000}s 后重试（连续第 {_pptComHangStreak} 次）",
+                LogHelper.LogType.Warning);
+
+            // 提交锁内：先递增代次作废在途 worker，再置空引用。与 worker 末尾提交互斥。
+            lock (_pptComCommitLock)
+            {
+                Interlocked.Increment(ref _pptComConnectGeneration);
+                try { pptApplication = null; presentation = null; slides = null; slide = null; slidescount = 0; } catch { }
+            }
+
+            if (!_pptComHangNotified)
+            {
+                _pptComHangNotified = true;
+                try
+                {
+                    ShowNotificationAsync("PowerPoint/WPS 无响应，已暂停自动检测；请检查演示文稿是否正常打开，或重新开始放映");
+                }
+                catch { }
+            }
+        }
+
         /// <summary>EnsurePptComConnectedFromTimer 后台阶段产出的纯托管结果（不携带任何 COM 对象）。</summary>
         private sealed class PptComConnectResult
         {
@@ -482,7 +575,12 @@ namespace Ink_Canvas
         /// <summary>
         /// 在后台线程完成 PPT/WPS 的 COM 连接与文稿信息枚举。任何 COM 调用的阻塞都只影响本线程，不影响 UI。
         /// </summary>
-        private PptComConnectResult ConnectPptComFromWorker(bool slideShowEndBtnVisible)
+        /// <summary>
+        ///     后台 COM 连接 worker。所有 COM 对象先存局部变量，只有函数末尾"代次仍有效"时
+        ///     才一次性提交到静态字段并订阅事件；超时熔断只需递增代次，在途 worker 醒来后
+        ///     自动放弃提交（本地 RCW 随作用域释放），不会写回已置空的静态引用、不会残留订阅。
+        /// </summary>
+        private PptComConnectResult ConnectPptComFromWorker(bool slideShowEndBtnVisible, int generation)
         {
             var result = new PptComConnectResult();
             try
@@ -492,6 +590,9 @@ namespace Ink_Canvas
                 {
                     return result;
                 }
+
+                // 代次已作废（本次连接已被超时熔断）：不做任何有害物质，直接退出
+                if (!IsPptComConnectGenerationCurrent(generation)) return result;
 
                 // 2) 连接已失效（重装 WPS/Office、旧进程退出等）：解除事件订阅并整体重连，
                 //    否则会一直停在旧连接上，重新开关 PPT 支持也无效
@@ -555,45 +656,43 @@ namespace Ink_Canvas
                 }
 
                 if (acquired == null) return result;
-                pptApplication = acquired;
 
-                try { pptApplication.PresentationClose -= PptApplication_PresentationClose; } catch { }
-                try { pptApplication.SlideShowBegin -= PptApplication_SlideShowBegin; } catch { }
-                try { pptApplication.SlideShowNextSlide -= PptApplication_SlideShowNextSlide; } catch { }
-                try { pptApplication.SlideShowEnd -= PptApplication_SlideShowEnd; } catch { }
-                pptApplication.PresentationClose += PptApplication_PresentationClose;
-                pptApplication.SlideShowBegin += PptApplication_SlideShowBegin;
-                pptApplication.SlideShowNextSlide += PptApplication_SlideShowNextSlide;
-                pptApplication.SlideShowEnd += PptApplication_SlideShowEnd;
+                // 获取 COM 对象期间可能已超时：此时绝不订阅事件、绝不写静态字段
+                if (!IsPptComConnectGenerationCurrent(generation)) return result;
 
-                if (!RetryComSync(() => { presentation = pptApplication.ActivePresentation; }, 4, 150)) return result;
-                if (presentation == null) return result;
-                if (!RetryComSync(() => { slides = presentation.Slides; }, 4, 150)) return result;
-                if (!RetryComSync(() => { slidescount = slides.Count; }, 4, 150)) return result;
+                // 5) 文稿/幻灯片/当前页全部先存局部变量，供检测逻辑使用
+                Presentation localPresentation = null;
+                Slides localSlides = null;
+                Slide localSlide = null;
+                int localSlidesCount = 0;
+
+                if (!RetryComSync(() => { localPresentation = acquired.ActivePresentation; }, 4, 150)) return result;
+                if (localPresentation == null) return result;
+                if (!RetryComSync(() => { localSlides = localPresentation.Slides; }, 4, 150)) return result;
+                if (!RetryComSync(() => { localSlidesCount = localSlides.Count; }, 4, 150)) return result;
 
                 try
                 {
                     // 在普通视图下这种方式可以获得当前选中的幻灯片对象
                     // 然而在阅读模式下，这种方式会出现异常
-                    slide = slides[pptApplication.ActiveWindow.Selection.SlideRange.SlideNumber];
+                    localSlide = localSlides[acquired.ActiveWindow.Selection.SlideRange.SlideNumber];
                 }
                 catch
                 {
                     // 在阅读模式下出现异常时，通过下面的方式来获得当前选中的幻灯片对象
                     try
                     {
-                        if (pptApplication.SlideShowWindows.Count >= 1)
+                        if (acquired.SlideShowWindows.Count >= 1)
                         {
-                            slide = pptApplication.SlideShowWindows[1].View.Slide;
+                            localSlide = acquired.SlideShowWindows[1].View.Slide;
                         }
                     }
                     catch { }
                 }
 
-                result.Connected = true;
-                try { result.PresentationName = presentation.Name; } catch { }
+                try { result.PresentationName = localPresentation.Name; } catch { }
 
-                // 4) 上次播放页（读盘，无 COM）：以文稿名对应目录下的 Position 文件为准
+                // 6) 上次播放页（读盘，无 COM）：以文稿名对应目录下的 Position 文件为准
                 try
                 {
                     string safePresentationName = SanitizePathSegment(result.PresentationName);
@@ -609,12 +708,12 @@ namespace Ink_Canvas
                 }
                 catch { }
 
-                // 5) 隐藏幻灯片检测
+                // 7) 隐藏幻灯片检测
                 if (Settings.PowerPointSettings.IsNotifyHiddenPage)
                 {
                     try
                     {
-                        foreach (Slide workerSlide in slides)
+                        foreach (Slide workerSlide in localSlides)
                         {
                             if (workerSlide.SlideShowTransition.Hidden == Microsoft.Office.Core.MsoTriState.msoTrue)
                             {
@@ -629,12 +728,12 @@ namespace Ink_Canvas
                     }
                 }
 
-                // 6) 自动播放/排练计时检测（命中时直接改为手动翻页，与旧行为一致）
+                // 8) 自动播放/排练计时检测（命中时直接改为手动翻页，与旧行为一致）
                 if (Settings.PowerPointSettings.IsNotifyAutoPlayPresentation && !slideShowEndBtnVisible)
                 {
                     try
                     {
-                        foreach (Slide workerSlide in presentation.Slides)
+                        foreach (Slide workerSlide in localPresentation.Slides)
                         {
                             if (workerSlide.SlideShowTransition.AdvanceOnTime == MsoTriState.msoTrue && workerSlide.SlideShowTransition.AdvanceTime > 0)
                             {
@@ -644,7 +743,7 @@ namespace Ink_Canvas
                         }
                         if (result.HasSlideTimings)
                         {
-                            presentation.SlideShowSettings.AdvanceMode = PpSlideShowAdvanceMode.ppSlideShowManualAdvance;
+                            localPresentation.SlideShowSettings.AdvanceMode = PpSlideShowAdvanceMode.ppSlideShowManualAdvance;
                         }
                     }
                     catch (Exception timingEx)
@@ -653,17 +752,58 @@ namespace Ink_Canvas
                     }
                 }
 
-                // 7) 如果检测到已经开始放映，则立即进入画板模式
+                // 9) 如果检测到已经开始放映，则立即进入画板模式
                 try
                 {
-                    if (pptApplication.SlideShowWindows.Count >= 1)
+                    if (acquired.SlideShowWindows.Count >= 1)
                     {
-                        PptApplication_SlideShowBegin(pptApplication.SlideShowWindows[1]);
+                        PptApplication_SlideShowBegin(acquired.SlideShowWindows[1]);
                     }
                 }
                 catch (Exception ex)
                 {
                     LogHelper.WriteLogToFile(string.Format("Failed to enter PPT mode: {0}", ex.ToString()), LogHelper.LogType.Error);
+                }
+
+                // ===== 唯一的提交点：代次仍有效才写回静态字段并订阅事件 =====
+                // 若此处代次已被超时熔断递增，本次成果全部作废：不订阅事件、不写静态引用，
+                // 本地 RCW 随函数返回被 GC 回收；上一轮 HandlePptComHang 的置空保持生效。
+                if (!IsPptComConnectGenerationCurrent(generation))
+                {
+                    LogHelper.WriteLogToFile("PPT COM 连接已完成但代次已作废（超时熔断），丢弃本次连接结果", LogHelper.LogType.Trace);
+                    return result; // result.Connected 保持 false
+                }
+
+                // 先退订再订阅，避免同一 RCW 上重复挂钩（原逻辑在获取阶段就订阅，超时后会残留）
+                try { acquired.PresentationClose -= PptApplication_PresentationClose; } catch { }
+                try { acquired.SlideShowBegin -= PptApplication_SlideShowBegin; } catch { }
+                try { acquired.SlideShowNextSlide -= PptApplication_SlideShowNextSlide; } catch { }
+                try { acquired.SlideShowEnd -= PptApplication_SlideShowEnd; } catch { }
+                acquired.PresentationClose += PptApplication_PresentationClose;
+                acquired.SlideShowBegin += PptApplication_SlideShowBegin;
+                acquired.SlideShowNextSlide += PptApplication_SlideShowNextSlide;
+                acquired.SlideShowEnd += PptApplication_SlideShowEnd;
+
+                // 提交锁内做最终代次校验 + 写回，与 HandlePptComHang 的"递增+置空"互斥：
+                // 若代次已被作废，清理本 RCW 上的订阅后退出，绝不写回静态字段。
+                lock (_pptComCommitLock)
+                {
+                    if (!IsPptComConnectGenerationCurrent(generation))
+                    {
+                        try { acquired.PresentationClose -= PptApplication_PresentationClose; } catch { }
+                        try { acquired.SlideShowBegin -= PptApplication_SlideShowBegin; } catch { }
+                        try { acquired.SlideShowNextSlide -= PptApplication_SlideShowNextSlide; } catch { }
+                        try { acquired.SlideShowEnd -= PptApplication_SlideShowEnd; } catch { }
+                        LogHelper.WriteLogToFile("PPT COM 提交时连接已被熔断，已回退订阅并丢弃结果", LogHelper.LogType.Trace);
+                        return result;
+                    }
+
+                    pptApplication = acquired;
+                    presentation = localPresentation;
+                    slides = localSlides;
+                    slide = localSlide;
+                    slidescount = localSlidesCount;
+                    result.Connected = true;
                 }
 
                 return result;

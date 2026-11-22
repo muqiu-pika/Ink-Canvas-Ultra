@@ -132,6 +132,21 @@ namespace Ink_Canvas
             this.Startup += new StartupEventHandler(App_Startup);
             this.DispatcherUnhandledException += App_DispatcherUnhandledException;
             AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += CurrentDomain_UnobservedTaskException;
+        }
+
+        /// <summary>
+        /// 后台 Task 的未观察异常：默认行为仅在 GC 终结时抛出。这里只记录日志并标记已观察，
+        /// 避免被某些宿主环境升级为进程崩溃；不改变任务本身的结果。
+        /// </summary>
+        private void CurrentDomain_UnobservedTaskException(object sender, System.Threading.Tasks.UnobservedTaskExceptionEventArgs e)
+        {
+            try
+            {
+                LogHelper.NewLog("UnobservedTaskException: " + e.Exception);
+            }
+            catch { }
+            e.SetObserved();
         }
 
         /// <summary>
@@ -181,6 +196,11 @@ namespace Ink_Canvas
                 {
                     LogHelper.NewLog("Non-UI thread unhandled exception (unknown type)");
                 }
+                // 崩溃日志立即同步落盘：后台线程/损坏状态异常后进程可能被硬终止，
+                // ProcessExit 不保证触发，必须在这里等日志真正写盘后再做 dump 与重启。
+                try { LogHelper.Flush(); } catch { }
+                // 崩溃现场保留：写本地 MiniDump（不联网），供事后用 WinDbg/VS 分析
+                Helpers.CrashDumpHelper.TryWriteDump("unhandled", e.ExceptionObject as Exception);
             }
             catch { }
 
@@ -306,8 +326,14 @@ namespace Ink_Canvas
                     $"连续 {crashCount} 次崩溃重启，已停止自动重启（避免无限重启循环）。"
                     + "请把日志反馈给开发者，排查第一次崩溃的原因。",
                     LogHelper.LogType.Error);
+                // 此分支直接返回、不再重启，进程随后退出：先确保这条日志落盘
+                try { LogHelper.Flush(); } catch { }
                 return false;
             }
+
+            // 重启前把挂起的设置防抖落盘、日志队列排空：崩溃路径不再经过 Window_Closed 的正常收尾
+            try { Ink_Canvas.MainWindow.SaveSettingsToFileNow(); } catch { }
+            try { Helpers.LogHelper.Flush(); } catch { }
 
             try { RestartApplication(); } catch { }
             return true;
@@ -334,6 +360,10 @@ namespace Ink_Canvas
             try
             {
                 LogHelper.NewLog("UI thread unhandled exception: " + e.Exception?.ToString() ?? "Unknown exception");
+                // 崩溃日志先同步落盘再做 dump，确保进程被硬终止时日志仍在
+                try { LogHelper.Flush(); } catch { }
+                // 崩溃现场保留：一次性写本地 MiniDump（后续异常由守卫跳过）
+                Helpers.CrashDumpHelper.TryWriteDump("ui", e.Exception);
             }
             catch { }
 
