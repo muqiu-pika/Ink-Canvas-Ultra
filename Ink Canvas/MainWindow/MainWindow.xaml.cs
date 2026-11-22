@@ -401,6 +401,49 @@ namespace Ink_Canvas
                     }
                 });
 
+                // 内置路由：board-mode → 切换白板/桌面批注模式（参数 "whiteboard" / "desktop"）。
+                // 供插件使用（如文档转照片插件在转换完成后跳转白板）。
+                host.RegisterRouteHandler("board-mode", (entryPoint, parameter) =>
+                {
+                    try
+                    {
+                        return Dispatcher.Invoke(() =>
+                        {
+                            try
+                            {
+                                var target = parameter as string;
+                                if (target == "whiteboard")
+                                {
+                                    if (currentMode != 1)
+                                    {
+                                        ImageBlackboard_Click(null, null);
+                                    }
+                                    return true;
+                                }
+                                if (target == "desktop")
+                                {
+                                    if (currentMode != 0)
+                                    {
+                                        BtnSwitch_Click(null, null);
+                                    }
+                                    return true;
+                                }
+                                return false;
+                            }
+                            catch (Exception ex)
+                            {
+                                LogHelper.WriteLogToFile($"board-mode 路由处理失败: {ex.Message}", LogHelper.LogType.Error);
+                                return false;
+                            }
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        LogHelper.WriteLogToFile($"board-mode 路由调度失败: {ex.Message}", LogHelper.LogType.Error);
+                        return false;
+                    }
+                });
+
                 host.LoadAll();
 
                 // 启动时单向同步视频展台桌面快捷方式：
@@ -840,6 +883,12 @@ namespace Ink_Canvas
                 {
                     try
                     {
+                        // 文件关联触发的自动打开：插件「自动转换」关闭时仅启动软件、不转换
+                        if (!ShouldAutoConvertDocument())
+                        {
+                            ShowNotificationAsync("文档自动转换已在插件设置中关闭，已忽略该文件");
+                            return;
+                        }
                         // 先查本地转换缓存，已缓存则直接加载照片，未转换/已修改则触发插件转换
                         OpenDocumentWithPhotoCache(filePath);
                     }
@@ -849,6 +898,25 @@ namespace Ink_Canvas
                     }
                 }
                 return;
+            }
+        }
+
+        /// <summary>
+        /// 文档自动转换开关（由文档转照片插件提供，对应插件设置中的「自动转换」）。
+        /// 插件未安装/路由不可用时保持默认（自动转换），仅影响文件关联触发的自动打开路径；
+        /// 手动「打开文档」按钮不受此开关影响。
+        /// </summary>
+        private bool ShouldAutoConvertDocument()
+        {
+            try
+            {
+                var host = Plugins.PluginHost.Instance;
+                if (host == null || !host.IsRouteAvailable("document-autoconvert")) return true;
+                return host.TriggerRoute("document-autoconvert");
+            }
+            catch
+            {
+                return true;
             }
         }
 
@@ -1465,14 +1533,22 @@ namespace Ink_Canvas
 
             ApplyStartupModes();
 
-            // 启动参数携带的文档：先查本地转换缓存，已缓存则直接加载照片，未转换/已修改则触发插件转换
+            // 启动参数携带的文档（文件关联触发）：插件「自动转换」关闭时仅启动软件、不转换
             if (!string.IsNullOrEmpty(App.PendingDocumentPath))
             {
                 try
                 {
                     string pendingDoc = App.PendingDocumentPath;
                     App.PendingDocumentPath = null;
-                    OpenDocumentWithPhotoCache(pendingDoc);
+                    if (!ShouldAutoConvertDocument())
+                    {
+                        ShowNotificationAsync("文档自动转换已在插件设置中关闭，已忽略该文件");
+                    }
+                    else
+                    {
+                        // 先查本地转换缓存，已缓存则直接加载照片，未转换/已修改则触发插件转换
+                        OpenDocumentWithPhotoCache(pendingDoc);
+                    }
                 }
                 catch (Exception ex)
                 {
