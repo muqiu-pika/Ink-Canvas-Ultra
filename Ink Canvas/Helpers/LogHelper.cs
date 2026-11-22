@@ -35,6 +35,8 @@ namespace Ink_Canvas.Helpers
         // 入队上限保护：防止异常失控的日志循环把队列无限撑大（超出后丢弃新日志）
         private const int MaxPendingLines = 20000;
         private static int _pendingCount;
+        // 连续失败批次计数（仅写线程访问）：持久 IO 失败时据此追加退避，避免全速热循环
+        private static int _consecutiveFailures;
 
         static LogHelper()
         {
@@ -205,7 +207,20 @@ namespace Ink_Canvas.Helpers
                         }
                         _pendingLines.Enqueue(failed);
                     }
-                    _enqueueSignal.Set(); // 尽快安排重试
+                    // 失败批次不立即 Set 信号重试：若日志目录持续不可写（磁盘满/目录被占/权限受限），
+                    // "失败→重入队→立即唤醒→再失败"会退化为全速热循环，持续占用 CPU 与磁盘。
+                    // 依靠 WriterLoop 的 WaitOne(300) 兜底节奏重试（约 3 次/秒）；连续失败达到阈值
+                    // 后追加退避睡眠，把持久失败下的重试频率进一步压到约每 2.3 秒一次。
+                    // 新日志到来仍会正常 Set 唤醒重试，不受影响。
+                    _consecutiveFailures++;
+                    if (_consecutiveFailures >= 10)
+                    {
+                        Thread.Sleep(2000);
+                    }
+                }
+                else
+                {
+                    _consecutiveFailures = 0;
                 }
             }
         }

@@ -838,6 +838,10 @@ namespace Ink_Canvas.Helpers
                     relaunchExePath = Path.Combine(GetAppDirectory() ?? string.Empty, "Ink Canvas Ultra.exe");
                 }
 
+                // 安装器启动后新进程可能很快拉起：先把 500ms 防抖窗口内未落盘的设置改动强制写盘，
+                // 避免"旧进程退出时才保存、新进程已用内存旧值回写覆盖"
+                try { Ink_Canvas.MainWindow.SaveSettingsToFileNow(); } catch { }
+
                 if (!StartInstallerAndRelaunch(setupFilePath, InstallArguments, relaunchExePath, version))
                 {
                     if (!isInSilence)

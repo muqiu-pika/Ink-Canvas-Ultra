@@ -158,6 +158,7 @@ namespace Ink_Canvas.Helpers
 
         private HostVisual _rtHostVisual;      // UI 线程创建，挂为本视觉子节点（桥接到渲染线程内容）
         private volatile ContainerVisual _rtRootVisual; // 渲染线程创建（VisualTarget.RootVisual），UI 线程读
+        private volatile VisualTarget _rtVisualTarget;  // 渲染线程创建并持有；是 DispatcherObject，只能在渲染线程 Dispose
         private bool _rtInitRequested;
         private volatile bool _rtReady;        // 渲染线程置 true，UI 线程读；volatile 保证交接可见
         private readonly object _rtFrameLock = new object();
@@ -348,6 +349,7 @@ namespace Ink_Canvas.Helpers
                 try { this.Children.Remove(_rtHostVisual); } catch { }
                 _rtHostVisual = null;
                 _rtReady = false;
+                DisposeRtVisualTarget();
             }
             try
             {
@@ -509,6 +511,7 @@ namespace Ink_Canvas.Helpers
                         var target = new VisualTarget(host);
                         _rtRootVisual = new ContainerVisual();
                         target.RootVisual = _rtRootVisual;
+                        _rtVisualTarget = target;
                         _rtReady = true;
                         LogHelper.WriteLogToFile("跨线程渲染桥接就绪（HostVisual/VisualTarget）", LogHelper.LogType.Trace);
                     }
@@ -705,12 +708,21 @@ namespace Ink_Canvas.Helpers
             try
             {
                 lock (_rtFrameLock) { _rtPendingFrame = null; }
+                // 同步清空 + 释放本视觉的 VisualTarget：一笔一个 VisualTarget（WPF 要求用完 Dispose），
+                // 在渲染线程上释放（它是 DispatcherObject，跨线程 Dispose 会抛异常）；
+                // 先置空字段保证重复调用（抬笔交接 + CleanupTrackedStylus 各一次）不会二次 Dispose。
+                var targetToDispose = _rtVisualTarget;
+                _rtVisualTarget = null;
                 // 同样带超时：渲染线程卡死时不把 UI 线程拖住；超时视为渲染线程不可信，全局回退。
                 // 用完成标志而非计时判定：Invoke 超时返回时标志未置位（委托未执行完），精确无误判。
                 var invokeDone = new ManualResetEventSlim(false);
                 dispatcher.Invoke(new Action(() =>
                 {
-                    try { root.Children.Clear(); }
+                    try
+                    {
+                        root.Children.Clear();
+                        targetToDispose?.Dispose();
+                    }
                     finally { invokeDone.Set(); }
                 }), DispatcherPriority.Send, System.Threading.CancellationToken.None,
                     TimeSpan.FromMilliseconds(RtInvokeTimeoutMs));
@@ -731,6 +743,27 @@ namespace Ink_Canvas.Helpers
         public static void ShutdownPreviewRenderer()
         {
             try { _rtDispatcher?.InvokeShutdown(); } catch { }
+        }
+
+        /// <summary>
+        ///     投递到渲染线程 Dispose 本视觉的 VisualTarget（它是 DispatcherObject，只能在创建线程释放；
+        ///     渲染线程已死/不可用时放弃——此时只能靠进程退出回收，属可接受的极端场景）。
+        /// </summary>
+        private void DisposeRtVisualTarget()
+        {
+            var target = _rtVisualTarget;
+            _rtVisualTarget = null;
+            if (target == null) return;
+            var dispatcher = _rtDispatcher;
+            if (dispatcher == null) return;
+            try
+            {
+                dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { target.Dispose(); } catch { }
+                }), DispatcherPriority.Send);
+            }
+            catch { }
         }
 
         private readonly DrawingAttributes _drawingAttributes;

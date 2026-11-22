@@ -2178,6 +2178,10 @@ namespace Ink_Canvas
             }
             catch { }
 
+            // 新进程可能比本进程的 Window_Closed 收尾更早读取 Settings.json：
+            // 500ms 防抖窗口内未落盘的设置改动先强制写盘，避免"旧进程后保存、新进程用内存旧值回写覆盖"
+            try { SaveSettingsToFileNow(); } catch { }
+
             Process.Start(System.Windows.Forms.Application.ExecutablePath, "-m");
 
             CloseIsFromButton = true;

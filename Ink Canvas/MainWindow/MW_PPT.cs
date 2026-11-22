@@ -39,6 +39,8 @@ namespace Ink_Canvas
         // 但通过"上一个任务未完成前不再发起新任务"，把泄漏的线程池线程封顶为 1 个；
         // 挂死调用若最终返回（如 WPS 恢复响应），任务完成，后续重试自然恢复。
         private Task _pptComConnectTask;
+        // 最近一次发起的旧 RCW 事件退订任务（熔断时置空引用，退订转后台）：同样单飞封顶 1 个线程。
+        private Task _pptComUnsubscribeTask;
         private bool IsPptComConnectGenerationCurrent(int generation)
         {
             return generation == Volatile.Read(ref _pptComConnectGeneration);
@@ -543,8 +545,30 @@ namespace Ink_Canvas
             // 提交锁内：先递增代次作废在途 worker，再置空引用。与 worker 末尾提交互斥。
             lock (_pptComCommitLock)
             {
+                var orphanApp = pptApplication;
                 Interlocked.Increment(ref _pptComConnectGeneration);
                 try { pptApplication = null; presentation = null; slides = null; slide = null; slidescount = 0; } catch { }
+
+                // 置空后下一轮 ReleasePptComReferences 读到 null 会跳过退订，旧 RCW 上的 4 个事件订阅
+                // 将永远退不掉（挂死的服务一旦恢复响应仍会向已置空的处理器派发事件）。
+                // 退订本身是 COM 调用、对挂死服务可能长时间阻塞：转后台线程尽力退订并强释放 RCW，
+                // 挂死时仅占住该后台线程（单飞封顶 1 个）；恢复响应后退订立即完成。各处理器均有
+                // null 防护，退订窗口内派发的事件不致出错。
+                if (orphanApp != null)
+                {
+                    var previousUnsubscribeTask = _pptComUnsubscribeTask;
+                    if (previousUnsubscribeTask == null || previousUnsubscribeTask.IsCompleted)
+                    {
+                        _pptComUnsubscribeTask = Task.Run(() =>
+                        {
+                            try { orphanApp.PresentationClose -= PptApplication_PresentationClose; } catch { }
+                            try { orphanApp.SlideShowBegin -= PptApplication_SlideShowBegin; } catch { }
+                            try { orphanApp.SlideShowNextSlide -= PptApplication_SlideShowNextSlide; } catch { }
+                            try { orphanApp.SlideShowEnd -= PptApplication_SlideShowEnd; } catch { }
+                            try { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(orphanApp); } catch { }
+                        });
+                    }
+                }
             }
 
             if (!_pptComHangNotified)

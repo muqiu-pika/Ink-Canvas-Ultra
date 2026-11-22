@@ -1587,20 +1587,29 @@ namespace Ink_Canvas
 
         private static void SettingsSaveTimer_Elapsed(object sender, System.Timers.ElapsedEventArgs e)
         {
-            // 回调在线程池线程：序列化+落盘回 UI 线程执行，避免与设置对象变更并发（读到撕裂状态）。
-            // 应用退出中（Application.Current 为 null）时直接在当前线程写：退出路径随后还有
-            // SaveSettingsToFileNow 兜底。
-            var app = System.Windows.Application.Current;
-            if (app != null)
+            // 回调在 Timer 线程执行：dispatcher 可能正处于关闭中（BeginInvoke 抛 InvalidOperationException）、
+            // SaveSettingsToFileNow 也可能因退出竞态失败——异常绝不能从 Timer 回调逃逸，整体兜底并留痕。
+            try
             {
-                // 用 Normal 而非 Background：书写时输入/渲染优先级持续较高，
-                // Background 可能被长时间饿死导致设置迟迟不落盘；一次序列化耗时很短，Normal 足够轻量。
-                app.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Normal,
-                    new Action(SaveSettingsToFileNow));
+                // 回调在线程池线程：序列化+落盘回 UI 线程执行，避免与设置对象变更并发（读到撕裂状态）。
+                // 应用退出中（Application.Current 为 null）时直接在当前线程写：退出路径随后还有
+                // SaveSettingsToFileNow 兜底。
+                var app = System.Windows.Application.Current;
+                if (app != null)
+                {
+                    // 用 Normal 而非 Background：书写时输入/渲染优先级持续较高，
+                    // Background 可能被长时间饿死导致设置迟迟不落盘；一次序列化耗时很短，Normal 足够轻量。
+                    app.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Normal,
+                        new Action(SaveSettingsToFileNow));
+                }
+                else
+                {
+                    SaveSettingsToFileNow();
+                }
             }
-            else
+            catch (Exception timerEx)
             {
-                SaveSettingsToFileNow();
+                try { LogHelper.WriteLogToFile($"设置防抖保存调度失败（多为退出竞态）| {timerEx.Message}", LogHelper.LogType.Trace); } catch { }
             }
         }
 
