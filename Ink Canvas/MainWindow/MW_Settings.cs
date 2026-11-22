@@ -1567,6 +1567,12 @@ namespace Ink_Canvas
         private const int SettingsSaveDebounceMs = 500;
         private static readonly object _settingsSaveTimerLock = new object();
         private static System.Timers.Timer _settingsSaveTimer;
+        // 设置写锁：SaveSettingsToFileNow 可从多个线程到达（UI 线程的防抖回调/窗口关闭/手动重启、
+        // 静默更新的后台 Timer 线程、非 UI 线程的崩溃处理器），而 AtomicWriteAllText 使用固定的
+        // Settings.json.tmp 文件名 + FileShare.None——并发写会有一方 IOException 并错误地回落写
+        // exe 目录。静态锁串行化所有写者（锁内仅序列化+写盘，毫秒级）。lock 可重入，
+        // UI 线程嵌套调用（如 Window_Closed 内再触发）安全。
+        private static readonly object _settingsSaveLock = new object();
 
         /// <summary>防抖保存：标脏并调度 500ms 延迟合并写；调用点签名与原同步版一致。</summary>
         public static void SaveSettingsToFile()
@@ -1613,38 +1619,47 @@ namespace Ink_Canvas
             }
         }
 
-        /// <summary>立即保存设置并取消挂起的防抖（关机/崩溃重启等关键路径使用）。</summary>
+        /// <summary>
+        ///     立即保存设置并取消挂起的防抖（关机/崩溃重启等关键路径使用）。
+        ///     线程安全：可从任意线程调用（含后台 Timer/崩溃处理器），写者经 _settingsSaveLock 串行化。
+        ///     残余边界：后台线程序列化 Settings 时 UI 线程恰好改字段会读到轻微撕裂的快照
+        ///     （概率极低、下次保存自愈）——不能改用 Dispatcher.Invoke 硬等 UI 线程，
+        ///     因为崩溃路径的调用方（非 UI 线程未处理异常）面对的可能是已挂死的 UI 线程，会死锁。
+        /// </summary>
         public static void SaveSettingsToFileNow()
         {
             if (IsStartupSaveBlocked()) return;
 
             try { lock (_settingsSaveTimerLock) { if (_settingsSaveTimer != null) _settingsSaveTimer.Stop(); } } catch { }
 
-            string text = JsonConvert.SerializeObject(Settings, Formatting.Indented);
-
-            // 优先写入用户数据目录（始终可写，避免安装到 Program Files 时静默保存失败）
-            string userFile = App.UserDataPath + settingsFileName;
-            try
+            lock (_settingsSaveLock)
             {
-                if (!Directory.Exists(App.UserDataPath))
-                {
-                    try { Directory.CreateDirectory(App.UserDataPath); } catch { }
-                }
-                AtomicWriteAllText(userFile, text);
-            }
-            catch (Exception ex)
-            {
-                LogHelper.WriteLogToFile($"MW_Settings | Error saving settings to user data path: {ex.Message}", LogHelper.LogType.Error);
+                string text = JsonConvert.SerializeObject(Settings, Formatting.Indented);
 
-                // 回退尝试写入 exe 目录（兼容便携模式 / 旧版本行为）
-                string legacyFile = App.RootPath + settingsFileName;
+                // 优先写入用户数据目录（始终可写，避免安装到 Program Files 时静默保存失败）
+                string userFile = App.UserDataPath + settingsFileName;
                 try
                 {
-                    AtomicWriteAllText(legacyFile, text);
+                    if (!Directory.Exists(App.UserDataPath))
+                    {
+                        try { Directory.CreateDirectory(App.UserDataPath); } catch { }
+                    }
+                    AtomicWriteAllText(userFile, text);
                 }
-                catch (Exception ex2)
+                catch (Exception ex)
                 {
-                    LogHelper.WriteLogToFile($"MW_Settings | Error saving settings to legacy path: {ex2.Message}", LogHelper.LogType.Error);
+                    LogHelper.WriteLogToFile($"MW_Settings | Error saving settings to user data path: {ex.Message}", LogHelper.LogType.Error);
+
+                    // 回退尝试写入 exe 目录（兼容便携模式 / 旧版本行为）
+                    string legacyFile = App.RootPath + settingsFileName;
+                    try
+                    {
+                        AtomicWriteAllText(legacyFile, text);
+                    }
+                    catch (Exception ex2)
+                    {
+                        LogHelper.WriteLogToFile($"MW_Settings | Error saving settings to legacy path: {ex2.Message}", LogHelper.LogType.Error);
+                    }
                 }
             }
         }
