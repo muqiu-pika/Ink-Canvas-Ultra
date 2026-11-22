@@ -222,6 +222,11 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchGridPaper_Toggled), sender, e);
         }
 
+        private void BoardGridType_Checked(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(BoardGridType_Checked), sender, e);
+        }
+
         private void GridSpacingXSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             InvokeMainWindowHandler(nameof(GridSpacingXSlider_ValueChanged), sender, e);

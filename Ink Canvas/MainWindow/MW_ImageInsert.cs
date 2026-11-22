@@ -358,6 +358,9 @@ namespace Ink_Canvas
                 // 插入图片后恢复批注工具，保证可以立即在图片上书写
                 RestoreInkToolAfterMediaInsert();
 
+                // 自动框选（尺寸/位置异步设置完成后再选中）
+                _ = Dispatcher.BeginInvoke(new Action(() => SelectInsertedElement(image)), DispatcherPriority.Background);
+
                 ShowNotificationAsync("截图已插入到画布");
             }
             catch (Exception ex)
@@ -413,6 +416,9 @@ namespace Ink_Canvas
 
                 // 插入图片后恢复批注工具，保证可以立即在图片上书写
                 RestoreInkToolAfterMediaInsert();
+
+                // 自动框选（在 CenterAndScaleScreenshot 的 Loaded 优先级任务之后执行，保证框选框与最终位置一致）
+                _ = Dispatcher.BeginInvoke(new Action(() => SelectInsertedElement(image)), DispatcherPriority.Background);
 
                 ShowNotificationAsync("摄像头截图已插入到画布");
             }

@@ -65,6 +65,9 @@ namespace Ink_Canvas
 
                             // 插入图片后恢复批注工具，保证可以立即在图片上书写
                             RestoreInkToolAfterMediaInsert();
+
+                            // 自动框选新插入的图片，便于直接拖动/缩放调整
+                            SelectInsertedElement(image);
                         }
                     }
                     else if (videoExts.Contains(ext))

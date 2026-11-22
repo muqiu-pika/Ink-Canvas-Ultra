@@ -135,6 +135,28 @@ namespace Ink_Canvas
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += CurrentDomain_UnobservedTaskException;
             // 正常退出前有限等待在途的后台崩溃 dump 写完，避免弹窗提示路径下进程退出截断 dump
             this.Exit += (s, e) => Helpers.CrashDumpHelper.WaitForPendingDump(2000);
+            // 部分设备（Win10 / 旧显卡驱动）上 Mica/Acrylic 背景合成失败，窗口内容渲染成纯黑
+            //（用户反馈"窗口变黑"）。全局兜底：任何窗口 Loaded 时检查 XAML 声明的背景类型，
+            // 设备不支持该类型则移除 backdrop，回退为普通窗口（由窗口/内容 Border 的背景着色）
+            EventManager.RegisterClassHandler(typeof(Window), Window.LoadedEvent,
+                new RoutedEventHandler(App_WindowLoadedSafeBackdrop), true);
+        }
+
+        private void App_WindowLoadedSafeBackdrop(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var window = sender as Window;
+                if (window == null) return;
+                var declared = (iNKORE.UI.WPF.Modern.Helpers.Styles.BackdropType)
+                    window.GetValue(iNKORE.UI.WPF.Modern.Controls.Helpers.WindowHelper.SystemBackdropTypeProperty);
+                if (declared != iNKORE.UI.WPF.Modern.Helpers.Styles.BackdropType.None
+                    && !iNKORE.UI.WPF.Modern.Helpers.Styles.BackdropHelper.IsSupported(declared))
+                {
+                    iNKORE.UI.WPF.Modern.Helpers.Styles.BackdropHelper.Remove(window);
+                }
+            }
+            catch { }
         }
 
         /// <summary>

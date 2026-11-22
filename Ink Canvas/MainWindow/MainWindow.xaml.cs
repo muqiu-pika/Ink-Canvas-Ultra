@@ -4842,6 +4842,9 @@ namespace Ink_Canvas
 
                 timeMachine.CommitElementInsertHistory(imageElement);
 
+                // 自动框选拖入的照片，便于直接拖动/缩放调整
+                SelectInsertedElement(imageElement);
+
                 selectedPhotoTimestamp = photo.Timestamp;
                 UpdateCapturedPhotosDisplay();
 
@@ -5105,6 +5108,9 @@ namespace Ink_Canvas
                 timeMachine.CommitElementInsertHistory(imageElement);
 
                 Console.WriteLine($"照片已成功插入白板: {photo.Timestamp}");
+
+                // 自动框选新插入的照片，便于直接拖动/缩放调整
+                SelectInsertedElement(imageElement);
 
                 selectedPhotoTimestamp = photo.Timestamp;
                 UpdateCapturedPhotosDisplay();

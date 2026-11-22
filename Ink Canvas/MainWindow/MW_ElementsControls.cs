@@ -188,8 +188,8 @@ namespace Ink_Canvas
                 if (canvasW <= 0) canvasW = SystemParameters.PrimaryScreenWidth;
                 if (canvasH <= 0) canvasH = SystemParameters.PrimaryScreenHeight;
 
-                // 比屏幕小一圈：占画布的 80%，四周各留约 10%
-                const double marginRatio = 0.8;
+                // 比屏幕小一圈：占画布的 60%，四周各留约 20%（用户反馈插入默认太大，调小）
+                const double marginRatio = 0.6;
                 double scale = Math.Min((canvasW * marginRatio) / oldWidth, (canvasH * marginRatio) / oldHeight);
                 if (double.IsNaN(scale) || double.IsInfinity(scale) || scale <= 0) return image;
 
@@ -233,6 +233,21 @@ namespace Ink_Canvas
                 {
                     inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
                 }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// 插入图片/元素后自动框选（用户需求：便于立即拖动/缩放调整）。
+        /// 切到选择模式并选中该元素；元素已随画布插入，选中失败时静默忽略。
+        /// </summary>
+        private void SelectInsertedElement(UIElement element)
+        {
+            try
+            {
+                if (element == null || !inkCanvas.Children.Contains(element)) return;
+                inkCanvas.EditingMode = InkCanvasEditingMode.Select;
+                inkCanvas.Select(new UIElement[] { element });
             }
             catch { }
         }

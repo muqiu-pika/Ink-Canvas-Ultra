@@ -1157,7 +1157,7 @@
 
                                                     VerticalAlignment="Center"
 
-                                                    Content="显示方格"
+                                                    Content="显示网格"
 
                                                     FontSize="12"
 
@@ -1184,6 +1184,58 @@
                                                         Toggled="ToggleSwitchGridPaper_Toggled" />
 
                                                 </Viewbox>
+
+                                            </ikw:SimpleStackPanel>
+
+                                            <ikw:SimpleStackPanel Orientation="Horizontal" Margin="0,4,0,0">
+
+                                                <RadioButton
+
+                                                    Name="BoardGridTypeSquare"
+
+                                                    Content="方格"
+
+                                                    GroupName="BoardGridType"
+
+                                                    IsChecked="True"
+
+                                                    FontSize="11"
+
+                                                    Margin="0,0,10,0"
+
+                                                    Foreground="{DynamicResource BoardBarForeground}"
+
+                                                    Checked="BoardGridType_Checked" />
+
+                                                <RadioButton
+
+                                                    Name="BoardGridTypeRuled"
+
+                                                    Content="横线"
+
+                                                    GroupName="BoardGridType"
+
+                                                    FontSize="11"
+
+                                                    Margin="0,0,10,0"
+
+                                                    Foreground="{DynamicResource BoardBarForeground}"
+
+                                                    Checked="BoardGridType_Checked" />
+
+                                                <RadioButton
+
+                                                    Name="BoardGridTypeQuad"
+
+                                                    Content="四线格"
+
+                                                    GroupName="BoardGridType"
+
+                                                    FontSize="11"
+
+                                                    Foreground="{DynamicResource BoardBarForeground}"
+
+                                                    Checked="BoardGridType_Checked" />
 
                                             </ikw:SimpleStackPanel>
 

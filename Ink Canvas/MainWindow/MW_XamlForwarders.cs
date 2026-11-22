@@ -61,6 +61,8 @@ namespace Ink_Canvas
         private dynamic BlackboardCenterSide => FindXamlPart(MWBoardHost, nameof(BlackboardCenterSide));
         private dynamic BoardTwoFingerGestureBorder => FindXamlPart(MWBoardHost, nameof(BoardTwoFingerGestureBorder));
         private dynamic BoardGridPaperBorder => FindXamlPart(MWBoardHost, nameof(BoardGridPaperBorder));
+        private dynamic BoardGridTypeRuled => FindXamlPart(MWBoardHost, nameof(BoardGridTypeRuled));
+        private dynamic BoardGridTypeQuad => FindXamlPart(MWBoardHost, nameof(BoardGridTypeQuad));
         private dynamic CanvasColorPresetPanel => FindXamlPart(MWBoardHost, nameof(CanvasColorPresetPanel));
         private dynamic BtnCanvasColorCustom => FindXamlPart(MWBoardHost, nameof(BtnCanvasColorCustom));
         private dynamic BtnCanvasColorReset => FindXamlPart(MWBoardHost, nameof(BtnCanvasColorReset));

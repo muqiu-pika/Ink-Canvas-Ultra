@@ -1043,6 +1043,8 @@ namespace Ink_Canvas
                     else
                     {
                         double k = drawMultiStepShapeSpecialParameter3;
+                        // 防御：k 未设置（中心点击后未拖渐近线）时用默认值，避免除零产生 NaN
+                        if (k <= 0.0) k = 1.0;
                         bool isHyperbolaFocalPointOnXAxis = Math.Abs((endP.Y - iniP.Y) / (endP.X - iniP.X)) < k;
                         if (isHyperbolaFocalPointOnXAxis)
                         { // 焦点在 x 轴上
@@ -1662,6 +1664,11 @@ namespace Ink_Canvas
         }
 
         bool isMouseDown = false;
+        // 本次按下后是否发生过多点移动：用于区分"空点击"与"拖拽"。
+        // 双曲线等多步图形工具靠它避免"第二步空点击直接取消工具"（用户反馈：只有确定中心，
+        // 拖动范围永远不显示，一点就取消）。
+        bool isMouseDraggedSinceDown = false;
+
         private void inkCanvas_MouseDown(object sender, MouseButtonEventArgs e)
         {
             try
@@ -1671,6 +1678,7 @@ namespace Ink_Canvas
                 // 若残留未恢复，鼠标落笔同样会被完全忽略——表现为"写了一笔没反应、下一笔又正常"。
                 EnsurePenInkModeAvailable();
                 isMouseDown = true;
+                isMouseDraggedSinceDown = false;
                 // 顿笔拉直：鼠标路径会话入口（笔提升的鼠标事件在内部跳过，由 Stylus 会话接管）
                 HandleMouseStraightenDown(e);
                 if (NeedUpdateIniP())
@@ -1692,6 +1700,7 @@ namespace Ink_Canvas
                 HandleMouseStraightenMove(e);
                 if (isMouseDown)
                 {
+                    isMouseDraggedSinceDown = true;
                     MouseTouchMove(e.GetPosition(inkCanvas));
                 }
             }
@@ -1732,6 +1741,19 @@ namespace Ink_Canvas
                 else
                 {
                     BtnPen_Click(null, null); //画完一次还原到笔模式
+
+                    // 自动框选刚画完的图形（仅真实拖拽产生的图形，空点击的退化图形不框选）：
+                    // 选中后用户可直接拖动/缩放调整（用户需求：插入图片/图形后自动框选）
+                    if (isMouseDraggedSinceDown
+                        && lastTempStrokeCollection != null && lastTempStrokeCollection.Count > 0)
+                    {
+                        try
+                        {
+                            inkCanvas.EditingMode = InkCanvasEditingMode.Select;
+                            inkCanvas.Select(lastTempStrokeCollection);
+                        }
+                        catch { }
+                    }
 
                     if (lastIsInMultiTouchMode)
                     {
@@ -1776,6 +1798,17 @@ namespace Ink_Canvas
                 if (drawMultiStepShapeCurrentStep == 0)
                 {
                     drawMultiStepShapeCurrentStep = 1;
+                    // 中心点击后未拖出渐近线（k 未设置）时补一个默认值，
+                    // 否则第二步拖动预览会因除零产生 NaN，曲线永远画不出来（"只有中心，没有范围"）
+                    if (drawMultiStepShapeSpecialParameter3 <= 0.0)
+                    {
+                        drawMultiStepShapeSpecialParameter3 = 1.0;
+                    }
+                }
+                else if (!isMouseDraggedSinceDown)
+                {
+                    // 第二步的"空点击"（按下后未拖动）不结束绘制：保持第二步状态等待拖拽，
+                    // 避免误触一次点击就把整个工具取消掉
                 }
                 else
                 {

@@ -2540,6 +2540,9 @@ namespace Ink_Canvas
                 // 导致再次点击“批注”时出现白色画布而不是直接透明批注。
                 if (_currentMode == 0 && GridBackgroundCover != null)
                     GridBackgroundCover.Visibility = Visibility.Collapsed;
+                // 白板网格（方格/横线/四线格）只在白板模式下显示：批注模式下隐藏，
+                // 否则网格线会透过透明批注背景显示在桌面上
+                try { UpdateGridPaperVisibility(); } catch { }
                 // 退出白板时恢复被折叠的浮动栏显示。注释原依赖 ViewboxFloatingBarMarginAnimation
                 // 负责恢复，但并非所有退出入口都会调用该动画，导致“退出白板后浮动栏消失”。
                 // 在此统一兜底恢复可见，位置修正由调用方（退出入口）的定位动画负责。

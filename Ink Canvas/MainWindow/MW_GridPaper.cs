@@ -14,6 +14,8 @@ namespace Ink_Canvas
         private bool _isGridPaperEnabled = false;
         private double _gridSpacingX = 30.0; // 水平方格间距
         private double _gridSpacingY = 30.0; // 垂直方格间距
+        // 网格类型：0=方格 1=横线 2=四线格（白板画布弹窗内选择，会话级）
+        private int _gridPaperType = 0;
 
         private DispatcherTimer _canvasBtnLongPressTimer;
         private bool _isCanvasBtnTouchActive = false;
@@ -133,6 +135,23 @@ namespace Ink_Canvas
             UpdateGridPaperVisibility();
         }
 
+        /// <summary>白板网格类型切换：0=方格 1=横线 2=四线格</summary>
+        private void BoardGridType_Checked(object sender, RoutedEventArgs e)
+        {
+            if (!isLoaded || _isLoadingSettings) return;
+
+            if (sender == BoardGridTypeRuled) _gridPaperType = 1;
+            else if (sender == BoardGridTypeQuad) _gridPaperType = 2;
+            else _gridPaperType = 0;
+
+            // 横线/四线格只用垂直间距，水平间距滑块仅在方格模式下有意义
+            if (BoardGridSpacingXSlider != null)
+            {
+                BoardGridSpacingXSlider.IsEnabled = _gridPaperType == 0;
+            }
+            if (_isGridPaperEnabled) DrawGridPaper();
+        }
+
         private void GridSpacingXSlider_ValueChanged(object sender, System.Windows.RoutedPropertyChangedEventArgs<double> e)
         {
             if (!isLoaded || _isLoadingSettings) return;
@@ -153,7 +172,10 @@ namespace Ink_Canvas
         {
             if (GridPaperCanvas == null) return;
 
-            if (_isGridPaperEnabled)
+            // 网格仅在白板模式下显示：批注模式（currentMode=0，桌面批注）下即使开关开着也必须隐藏，
+            // 否则 GridPaperCanvas 会残留在透明批注背景上（其父容器 GridBackgroundCoverHolder
+            // 在部分模式切换路径中保持可见，不能依赖容器隐藏）
+            if (_isGridPaperEnabled && currentMode != 0)
             {
                 GridPaperCanvas.Visibility = Visibility.Visible;
                 DrawGridPaper();
@@ -194,6 +216,49 @@ namespace Ink_Canvas
 
             SolidColorBrush gridBrush = new SolidColorBrush(Color.FromArgb(gridOpacity, gridColor.R, gridColor.G, gridColor.B));
 
+            void AddHorizontalLine(double y)
+            {
+                var horizontalLine = new Line
+                {
+                    X1 = 0,
+                    Y1 = y,
+                    X2 = width,
+                    Y2 = y,
+                    Stroke = gridBrush,
+                    StrokeThickness = 0.5
+                };
+                GridPaperCanvas.Children.Add(horizontalLine);
+            }
+
+            if (_gridPaperType == 1)
+            {
+                // 横线：仅水平线（信纸/笔记本样式）
+                for (double y = 0; y <= height; y += _gridSpacingY)
+                {
+                    AddHorizontalLine(y);
+                }
+                return;
+            }
+
+            if (_gridPaperType == 2)
+            {
+                // 四线格：每组 4 条水平线（组内间距 = 垂直间距），组间留 1.5 倍间距，
+                // 常用于拼音/英文书写练习
+                double band = _gridSpacingY;
+                double period = 3 * band + band * 1.5;
+                for (double groupStart = 0; groupStart <= height; groupStart += period)
+                {
+                    for (int k = 0; k < 4; k++)
+                    {
+                        double y = groupStart + k * band;
+                        if (y > height) break;
+                        AddHorizontalLine(y);
+                    }
+                }
+                return;
+            }
+
+            // 方格：横竖交织网格（默认）
             for (double x = 0; x <= width; x += _gridSpacingX)
             {
                 Line verticalLine = new Line
@@ -210,16 +275,7 @@ namespace Ink_Canvas
 
             for (double y = 0; y <= height; y += _gridSpacingY)
             {
-                Line horizontalLine = new Line
-                {
-                    X1 = 0,
-                    Y1 = y,
-                    X2 = width,
-                    Y2 = y,
-                    Stroke = gridBrush,
-                    StrokeThickness = 0.5
-                };
-                GridPaperCanvas.Children.Add(horizontalLine);
+                AddHorizontalLine(y);
             }
         }
 
