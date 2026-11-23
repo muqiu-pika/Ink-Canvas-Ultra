@@ -128,6 +128,9 @@ namespace Ink_Canvas
                 {
                     if (!unfoldFloatingBarByUser && !isFloatingBarFolded)
                     {
+                        // 记录折叠前的工具状态：触发软件退出后自动恢复（重新显示批注功能）
+                        _autoFoldedByTriggerApp = true;
+                        _modeBeforeAutoFold = CaptureCurrentDesktopFloatBarMode();
                         FoldFloatingBar_Click(null, null);
                     }
                 }
@@ -136,6 +139,11 @@ namespace Ink_Canvas
                     if (!Settings.Automation.IsAutoFoldInPPTSlideShow && isFloatingBarFolded && !foldFloatingBarByUser)
                     {
                         UnFoldFloatingBar_MouseUp(null, null);
+                        if (_autoFoldedByTriggerApp)
+                        {
+                            RestoreDesktopFloatBarModeAfterAutoFold();
+                            _autoFoldedByTriggerApp = false;
+                        }
                     }
                 }
                 else
@@ -143,6 +151,11 @@ namespace Ink_Canvas
                     if (isFloatingBarFolded && !foldFloatingBarByUser)
                     {
                         UnFoldFloatingBar_MouseUp(null, null);
+                        if (_autoFoldedByTriggerApp)
+                        {
+                            RestoreDesktopFloatBarModeAfterAutoFold();
+                            _autoFoldedByTriggerApp = false;
+                        }
                     }
                     unfoldFloatingBarByUser = false;
                 }

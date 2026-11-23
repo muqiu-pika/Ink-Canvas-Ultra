@@ -1177,7 +1177,8 @@ namespace Ink_Canvas
                         if (!rebuiltFromMemory) RestoreStrokes();
                     }
 
-                    Topmost = false;
+                    // 白板必须置顶：非置顶时任务栏（系统默认置顶）会显示在白板上方
+                    Topmost = true;
                     this.Activate();
                     TouchLockFix.ReRegisterTouchWindow(this);
                 }
@@ -1269,7 +1270,8 @@ namespace Ink_Canvas
                         }
                     }
 
-                    Topmost = false;
+                    // 白板必须置顶：非置顶时任务栏（系统默认置顶）会显示在白板上方
+                    Topmost = true;
                     this.Activate();
                     TouchLockFix.ReRegisterTouchWindow(this);
                 }
@@ -1565,6 +1567,13 @@ namespace Ink_Canvas
                     MarginFromEdge = -60;
                     ViewboxFloatingBar.Visibility = Visibility.Hidden;
                 }
+                else if (currentMode == 1 && BtnPPTSlideShowEnd.Visibility != Visibility.Visible)
+                {
+                    // 白板模式：浮动栏不进入白板（白板有自己的白板栏）。
+                    // 原先仅以 Topmost==false 作为桌面模式判据——白板改为置顶后
+                    // 该判定失效，导致桌面浮动栏残留在白板模式内
+                    ViewboxFloatingBar.Visibility = Visibility.Hidden;
+                }
                 else
                 {
                     ViewboxFloatingBar.Visibility = Visibility.Visible;
@@ -1677,15 +1686,16 @@ namespace Ink_Canvas
                 {
                     ViewboxFloatingBar.Visibility = Visibility.Hidden;
                 }
+                // 白板模式的隐藏判定必须先于 Visible 保持分支：否则动画入口处已置为
+                // Visible 的浮动栏会残留到白板模式内（进入白板后一直显示）
+                else if (currentMode == 1 && BtnPPTSlideShowEnd.Visibility != Visibility.Visible)
+                {
+                    ViewboxFloatingBar.Visibility = Visibility.Hidden;
+                }
                 else if (ViewboxFloatingBar.Visibility == Visibility.Visible)
                 {
                     Topmost = true;
                     ViewboxFloatingBar.Visibility = Visibility.Visible;
-                }
-                // 只有在黑板模式下且非PPT放映时才隐藏浮动栏
-                else if (currentMode == 1 && BtnPPTSlideShowEnd.Visibility != Visibility.Visible)
-                {
-                    ViewboxFloatingBar.Visibility = Visibility.Hidden;
                 }
             });
         }

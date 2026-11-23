@@ -12,6 +12,66 @@ namespace Ink_Canvas
         bool isFloatingBarFolded = false, isFloatingBarChangingHideMode = false;
         int _floatingBarHideModeChangeTick = 0; // 记录置位时刻，供定时器超时自愈
 
+        // 自动隐藏状态记忆：希沃白板等触发软件前台时自动收起浮动栏并切到鼠标模式；
+        // 触发软件退出后，除展开浮动栏外，还需恢复折叠前的批注工具
+        //（用户需求：退出软件以后重新显示 Ink Canvas Ultra 的批注功能）
+        private bool _autoFoldedByTriggerApp;
+        private DesktopFloatBarMode _modeBeforeAutoFold = DesktopFloatBarMode.Cursor;
+
+        /// <summary>把当前桌面浮动栏工具状态归类为 DesktopFloatBarMode（与进白板快照同一套判定）。</summary>
+        private DesktopFloatBarMode CaptureCurrentDesktopFloatBarMode()
+        {
+            try
+            {
+                if (IsInkCanvasHiddenByBackground()) return DesktopFloatBarMode.Cursor;
+                if (EraserByStrokes_Icon?.Background != null) return DesktopFloatBarMode.EraserByStrokes;
+                if (Eraser_Icon?.Background != null) return DesktopFloatBarMode.Eraser;
+                if (SymbolIconSelect?.Background != null) return DesktopFloatBarMode.Select;
+                return DesktopFloatBarMode.Pen;
+            }
+            catch
+            {
+                return DesktopFloatBarMode.Cursor;
+            }
+        }
+
+        /// <summary>
+        /// 自动隐藏解除后按折叠前快照恢复工具：即"触发软件退出后重新显示 Ink Canvas Ultra"。
+        /// 与 RestoreDesktopFloatBarModeAfterBoard 相互独立（后者依赖进白板快照，生命周期不同）。
+        /// </summary>
+        private void RestoreDesktopFloatBarModeAfterAutoFold()
+        {
+            try
+            {
+                LogHelper.WriteLogToFile($"自动隐藏解除：恢复折叠前工具 {_modeBeforeAutoFold}", LogHelper.LogType.Info);
+                switch (_modeBeforeAutoFold)
+                {
+                    case DesktopFloatBarMode.Eraser:
+                        if (IsInkCanvasHiddenByBackground()) BtnHideInkCanvas_Click(null, null);
+                        EraserIcon_Click(null, null);
+                        break;
+                    case DesktopFloatBarMode.EraserByStrokes:
+                        if (IsInkCanvasHiddenByBackground()) BtnHideInkCanvas_Click(null, null);
+                        EraserIconByStrokes_Click(null, null);
+                        break;
+                    case DesktopFloatBarMode.Select:
+                        if (IsInkCanvasHiddenByBackground()) BtnHideInkCanvas_Click(null, null);
+                        SymbolIconSelect_Click(null, null);
+                        break;
+                    case DesktopFloatBarMode.Pen:
+                        RestorePenModeWithoutTogglingPalette();
+                        break;
+                    default: // Cursor
+                        if (!IsInkCanvasHiddenByBackground()) CursorIcon_Click(null, null);
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile("自动隐藏解除：恢复折叠前工具失败 | " + ex.Message, LogHelper.LogType.Warning);
+            }
+        }
+
         private void SetFloatingBarHideModeBusy()
         {
             isFloatingBarChangingHideMode = true;
