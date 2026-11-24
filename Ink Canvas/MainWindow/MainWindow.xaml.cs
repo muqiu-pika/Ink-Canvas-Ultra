@@ -450,6 +450,10 @@ namespace Ink_Canvas
                 // 仅在插件未安装 / 已禁用 / 版本不兼容时清理残留，插件已启用但快捷方式缺失时不重建。
                 VideoPresenterShortcutHelper.SyncOnStartup();
 
+                // 启动时自检文档打开方式：根据「文档转照片」插件是否存在/启用/兼容及设置开关自动调整。
+                // 插件被卸载/禁用/版本不兼容或开关关闭时清理残留关联，避免指向失效入口。
+                DocumentFileAssociationHelper.SyncOnStartup();
+
                 // 根据已安装的 plugin 显示对应入口按钮
                 UpdatePluginBasedButtonVisibility();
 

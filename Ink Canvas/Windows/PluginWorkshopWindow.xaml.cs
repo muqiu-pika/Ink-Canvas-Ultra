@@ -181,6 +181,8 @@ namespace Ink_Canvas
         public PluginWorkshopWindow()
         {
             InitializeComponent();
+            // 跟随主窗口主题，避免深色模式下仍是浅色控件/配色
+            Helpers.ResourceDictionaryHelper.ApplyWindowTheme(this);
             Loaded += PluginWorkshopWindow_Loaded;
             // 纳入统一弹出层（Owner 绑定主窗口 + 置顶状态跟随主窗口）
             Helpers.PopupWindowLayerHelper.Register(this);
@@ -428,6 +430,12 @@ namespace Ink_Canvas
                 else
                 {
                     ShowInlineMessage($"plugin 已安装：{Path.GetFileNameWithoutExtension(fileName)}（请手动启用）");
+                }
+
+                // 文档转照片：安装后立即按当前状态同步打开方式（默认开启 → 自动添加）。
+                if (manifest != null && string.Equals(manifest.Id, DocumentFileAssociationHelper.PluginId, StringComparison.OrdinalIgnoreCase))
+                {
+                    DocumentFileAssociationHelper.SyncNow();
                 }
 
                 RefreshPluginList(silent: true);
@@ -910,6 +918,13 @@ namespace Ink_Canvas
                     else VideoPresenterShortcutHelper.Delete();
                 }
 
+                // 文档转照片：插件启用状态变化后立即同步 Windows 打开方式。
+                // 禁用/启用失败 → 删除；启用成功 → 按插件设置开关添加。
+                if (string.Equals(pluginId, DocumentFileAssociationHelper.PluginId, StringComparison.OrdinalIgnoreCase))
+                {
+                    DocumentFileAssociationHelper.SyncNow();
+                }
+
                 RefreshPluginList(silent: true);
             }
             catch (Exception ex)
@@ -942,6 +957,11 @@ namespace Ink_Canvas
                         if (ok && VideoPresenterShortcutHelper.IsVideoPresenterPlugin(target?.Manifest))
                         {
                             VideoPresenterShortcutHelper.Delete();
+                        }
+                        // 文档转照片：卸载后一律清理打开方式（用持久化备份恢复原值）。
+                        if (string.Equals(pluginId, DocumentFileAssociationHelper.PluginId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            DocumentFileAssociationHelper.Remove();
                         }
                         ShowInlineMessage(ok
                             ? $"已卸载 plugin：{displayName}"
