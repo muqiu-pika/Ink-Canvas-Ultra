@@ -144,13 +144,11 @@ namespace Ink_Canvas
             Helpers.ResourceDictionaryHelper.ApplyPopupWindowTheme(true);
             SyncOpenWindowTheme(true);
 
-            if (!Settings.Appearance.IsColorfulViewboxFloatingBar) // 还原浮动工具栏背景色
-            {
-                EnableTwoFingerGestureBorder.Background = BorderDrawShape.Background;
-                BorderFloatingBarMainControls.Background = BorderDrawShape.Background;
-                BorderFloatingBarMoveControls.Background = BorderDrawShape.Background;
-                BtnPPTSlideShowEnd.Background = BorderDrawShape.Background;
-            }
+            // 还原浮动工具栏背景色（原「浮动工具栏背景色」开关已移除，固定使用主题背景）
+            EnableTwoFingerGestureBorder.Background = BorderDrawShape.Background;
+            BorderFloatingBarMainControls.Background = BorderDrawShape.Background;
+            BorderFloatingBarMoveControls.Background = BorderDrawShape.Background;
+            BtnPPTSlideShowEnd.Background = BorderDrawShape.Background;
         }
 
         /// <summary>把新主题同步到所有已打开的附属窗口（截图选区窗口为固定深色浮层，跳过）。</summary>

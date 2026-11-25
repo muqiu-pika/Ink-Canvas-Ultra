@@ -650,11 +650,6 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchIsAutoUpdate_Toggled), sender, e);
         }
 
-        private void ToggleSwitchIsColorfulViewboxFloatingBar_Toggled(object sender, RoutedEventArgs e)
-        {
-            InvokeMainWindowHandler(nameof(ToggleSwitchIsColorfulViewboxFloatingBar_Toggled), sender, e);
-        }
-
         private void ToggleSwitchIsEnableEdgeGestureUtil_Toggled(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(ToggleSwitchIsEnableEdgeGestureUtil_Toggled), sender, e);

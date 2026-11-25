@@ -1036,14 +1036,8 @@ namespace Ink_Canvas
                 //BtnPPTSlideShow.Visibility = Visibility.Collapsed;
                 BtnPPTSlideShowEnd.Visibility = Visibility.Visible;
 
-                if (Settings.Appearance.IsColorfulViewboxFloatingBar)
-                {
-                    ViewboxFloatingBar.Opacity = 0.8;
-                }
-                else
-                {
-                    ViewboxFloatingBar.Opacity = 0.75;
-                }
+                // 浮动栏透明度固定值（原「浮动工具栏背景色」开关已移除）
+                ViewboxFloatingBar.Opacity = 0.75;
 
                 if (Settings.PowerPointSettings.IsShowCanvasAtNewSlideShow && Main_Grid.Background == Brushes.Transparent)
                 {
@@ -1250,14 +1244,8 @@ namespace Ink_Canvas
                         BtnHideInkCanvas_Click(null, null);
                     }
 
-                    if (Settings.Appearance.IsColorfulViewboxFloatingBar)
-                    {
-                        ViewboxFloatingBar.Opacity = 0.95;
-                    }
-                    else
-                    {
-                        ViewboxFloatingBar.Opacity = 1;
-                    }
+                    // 浮动栏透明度固定值（原「浮动工具栏背景色」开关已移除）
+                    ViewboxFloatingBar.Opacity = 1;
 
                     if (Settings.Canvas.HideStrokeWhenSelecting && inkCanvas.Strokes.Count > 0)
                     {

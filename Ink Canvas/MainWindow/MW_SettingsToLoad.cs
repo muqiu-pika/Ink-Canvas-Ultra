@@ -185,23 +185,6 @@ namespace Ink_Canvas
                     BoardNibModeSimpleStackPanel.Visibility = Visibility.Collapsed;
                 }
                 SystemEvents_UserPreferenceChanged(null, null);
-                if (Settings.Appearance.IsColorfulViewboxFloatingBar)
-                {
-                    var gradientBrush = new LinearGradientBrush
-                    {
-                        StartPoint = new Point(0, 0),
-                        EndPoint = new Point(1, 1),
-                        GradientStops = new GradientStopCollection
-                        {
-                            new GradientStop(Color.FromArgb(0x95, 0x80, 0xB0, 0xFF), 0),
-                            new GradientStop(Color.FromArgb(0x95, 0xC0, 0xFF, 0xC0), 1)
-                        }
-                    };
-                    EnableTwoFingerGestureBorder.Background = gradientBrush;
-                    BorderFloatingBarMainControls.Background = gradientBrush;
-                    BorderFloatingBarMoveControls.Background = gradientBrush;
-                    BtnPPTSlideShowEnd.Background = gradientBrush;
-                }
                 ApplyScaling();
                 ApplyVideoPresenterSidebarPosition();
             }
@@ -360,29 +343,6 @@ namespace Ink_Canvas
                 }
 
                 SystemEvents_UserPreferenceChanged(null, null);
-
-                if (Settings.Appearance.IsColorfulViewboxFloatingBar) // 浮动工具栏背景色
-                {
-                    var gradientBrush = new LinearGradientBrush
-                    {
-                        StartPoint = new Point(0, 0),
-                        EndPoint = new Point(1, 1),
-                        GradientStops = new GradientStopCollection
-                        {
-                            new GradientStop(Color.FromArgb(0x95, 0x80, 0xB0, 0xFF), 0),
-                            new GradientStop(Color.FromArgb(0x95, 0xC0, 0xFF, 0xC0), 1)
-                        }
-                    };
-                    EnableTwoFingerGestureBorder.Background = gradientBrush;
-                    BorderFloatingBarMainControls.Background = gradientBrush;
-                    BorderFloatingBarMoveControls.Background = gradientBrush;
-                    BtnPPTSlideShowEnd.Background = gradientBrush;
-                    ToggleSwitchColorfulViewboxFloatingBar.IsOn = true;
-                }
-                else
-                {
-                    ToggleSwitchColorfulViewboxFloatingBar.IsOn = false;
-                }
 
                 // 工具栏"始终展开"状态回填（找不到控件说明旧版设置窗口缓存，跳过即可）
                 if (Settings.Appearance.IsToolbarAlwaysExpanded)

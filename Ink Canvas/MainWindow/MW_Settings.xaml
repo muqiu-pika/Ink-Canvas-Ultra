@@ -1927,38 +1927,6 @@
 
                                         <ui:ToggleSwitch
 
-                                            Name="ToggleSwitchColorfulViewboxFloatingBar"
-
-                                            IsOn="False"
-
-                                            OffContent="关"
-
-                                            OnContent="开"
-
-                                            Toggled="ToggleSwitchIsColorfulViewboxFloatingBar_Toggled" />
-
-                                    </ikw:SimpleStackPanel>
-
-                                    <TextBlock
-
-                                        Margin="0,0,14,0"
-
-                                        VerticalAlignment="Center"
-
-                                        FontSize="14"
-
-                                        Foreground="{DynamicResource PopupWindowForeground}"
-
-                                        Text="浮动工具栏背景色" />
-
-                                </ikw:SimpleStackPanel>
-
-                                <ikw:SimpleStackPanel Orientation="Horizontal">
-
-                                    <ikw:SimpleStackPanel Width="50">
-
-                                        <ui:ToggleSwitch
-
                                             Name="ToggleSwitchToolbarAlwaysExpanded"
 
                                             IsOn="False"

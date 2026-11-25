@@ -415,14 +415,6 @@ namespace Ink_Canvas
             LoadSettings();
         }
 
-        private void ToggleSwitchIsColorfulViewboxFloatingBar_Toggled(object sender, RoutedEventArgs e)
-        {
-            if (!isLoaded || _isLoadingSettings) return;
-            Settings.Appearance.IsColorfulViewboxFloatingBar = ToggleSwitchColorfulViewboxFloatingBar.IsOn;
-            SaveSettingsToFile();
-            LoadSettings();
-        }
-
         private void ToggleSwitchToolbarAlwaysExpanded_Toggled(object sender, RoutedEventArgs e)
         {
             if (!isLoaded || _isLoadingSettings) return;
