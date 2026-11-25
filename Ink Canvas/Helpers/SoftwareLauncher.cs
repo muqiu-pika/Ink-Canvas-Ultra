@@ -7,18 +7,24 @@ namespace Ink_Canvas.Helpers
 {
     internal class SoftwareLauncher
     {
-        public static void LaunchEasiCamera(string softwareName)
+        /// <summary>
+        /// 尝试启动希沃视频展台；返回是否成功唤起。
+        /// 调用方可据此在软件不存在时给出「安装视频展台插件」的提示。
+        /// </summary>
+        public static bool LaunchEasiCamera(string softwareName)
         {
             string executablePath = FindEasiCameraExecutablePath(softwareName);
-            if (string.IsNullOrEmpty(executablePath)) return;
+            if (string.IsNullOrEmpty(executablePath)) return false;
 
             try
             {
                 Process.Start(executablePath);
+                return true;
             }
             catch (Exception ex)
             {
                 Console.WriteLine("启动失败: " + ex.Message);
+                return false;
             }
         }
 

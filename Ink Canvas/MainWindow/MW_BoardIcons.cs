@@ -1,4 +1,5 @@
 using Ink_Canvas.Helpers;
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Ink;
@@ -146,15 +147,54 @@ namespace Ink_Canvas
 
         private void BoardLaunchEasiCamera_Click(object sender, RoutedEventArgs e)
         {
-            ImageBlackboard_Click(null, null);
-            SoftwareLauncher.LaunchEasiCamera("希沃视频展台");
+            // 收起「更多设置」弹层；不改变当前模式（桌面/白板都保持原样）。
+            // 注意：这里绝不能调用 ImageBlackboard_Click —— 那是模式切换，
+            // 会把用户错误地带进白板模式，而本按钮的职责仅是唤起视频展台软件。
+            HideSubPanelsImmediately();
+
+            bool launched = SoftwareLauncher.LaunchEasiCamera("希沃视频展台");
+            if (launched) return;
+
+            Helpers.LogHelper.WriteLogToFile("未检测到希沃视频展台，弹出安装「视频展台」插件提示", Helpers.LogHelper.LogType.Event);
+
+            // 未找到希沃视频展台：提示用户可改用/安装 ICU 的「视频展台」插件，
+            // 并从弹窗直接跳转插件工坊。
+            try
+            {
+                var result = MessageBoxHelper.Show(this,
+                    "未检测到「希沃视频展台」。\n\n可以前往插件工坊安装 Ink Canvas Ultra 的「视频展台」插件，"
+                    + "安装后即可在软件内使用摄像头展台功能。\n\n是否现在打开插件工坊？",
+                    "视频展台", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (result == MessageBoxResult.Yes)
+                {
+                    OpenPluginWorkshopWindow();
+                }
+            }
+            catch (Exception ex)
+            {
+                Helpers.LogHelper.WriteLogToFile($"视频展台提示失败: {ex.Message}", Helpers.LogHelper.LogType.Warning);
+                ShowNotificationAsync("未检测到希沃视频展台，可在插件工坊安装「视频展台」插件");
+            }
         }
 
         private void BoardLaunchDesmos_Click(object sender, RoutedEventArgs e)
         {
+            // 收起「更多设置」弹层；不改变当前模式。
+            // 该按钮只负责打开 Desmos 网站，不能调用 ImageBlackboard_Click 切到白板模式。
             HideSubPanelsImmediately();
-            ImageBlackboard_Click(null, null);
-            Process.Start("https://www.desmos.com/calculator?lang=zh-CN");
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "https://www.desmos.com/calculator?lang=zh-CN",
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                Helpers.LogHelper.WriteLogToFile($"打开 Desmos 失败: {ex.Message}", Helpers.LogHelper.LogType.Warning);
+                ShowNotificationAsync("打开 Desmos 失败，请检查默认浏览器设置");
+            }
         }
 
     }
