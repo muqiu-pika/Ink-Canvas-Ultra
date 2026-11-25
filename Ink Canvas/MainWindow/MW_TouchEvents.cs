@@ -59,7 +59,9 @@ namespace Ink_Canvas
                     HideSubPanels();
                 }
 
-                double boundWidth = e.GetTouchPoint(null).Bounds.Width;
+                // 统一走 GetTouchBoundWidth：四边红外(IsQuadIR)需用宽高几何平均估计接触宽度，
+                // 直接取 Bounds.Width 会让该模式下的宽触点识别失准（与另一条主分支行为不一致）
+                double boundWidth = GetTouchBoundWidth(e);
                 if ((Settings.Advanced.TouchMultiplier != 0 || !Settings.Advanced.IsSpecialScreen)
                     && (boundWidth > BoundsWidth))
                 {

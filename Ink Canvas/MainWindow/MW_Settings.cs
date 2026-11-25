@@ -1332,24 +1332,40 @@ namespace Ink_Canvas
             SaveSettingsToFile();
         }
 
+        // 特殊屏幕自动检测口径：与 InitialSetupWindow 的特殊屏幕校准保持一致。
+        // 面积擦橡皮目标直径 45px；倍数为 0 会在特殊屏下关闭手势橡皮，故下限 0.05。
+        private const double TouchMultiplierEraserDiameterTarget = 45.0;
+        private const double TouchMultiplierWidthFactor = 1.1;
+        private const double TouchMultiplierMinSafeValue = 0.05;
+
         private void BorderCalculateMultiplier_TouchDown(object sender, TouchEventArgs e)
         {
             var args = e.GetTouchPoint(null).Bounds;
             double value;
             if (!Settings.Advanced.IsQuadIR) value = args.Width;
             else value = Math.Sqrt(args.Width * args.Height); //四边红外
-            double recommended = 5 / (value * 1.1);
-            TextBlockShowCalculatedMultiplier.Text = recommended.ToString();
 
-            // 防御性：在应用到设置与滑块之前进行范围夹紧，避免超出 Slider 的上下限导致异常
-            double touchMultiplierMin = 0.0;
+            // 非法/无效触点宽度：不给出推荐值，避免 Infinity/NaN 一路传播到设置
+            if (double.IsNaN(value) || double.IsInfinity(value) || value <= 0)
+            {
+                TextBlockShowCalculatedMultiplier.Text = "触点宽度无效，请重试";
+                return;
+            }
+
+            // 橡皮直径目标 45px：运行时橡皮 = 实测宽 × EraserSize(1.0) × 倍数，
+            // 故倍数应为 45 / (实测宽 × 1.1)。旧值 5 会把直径算小约 9 倍，橡皮几乎擦不动。
+            double recommended = TouchMultiplierEraserDiameterTarget / (value * TouchMultiplierWidthFactor);
+            TextBlockShowCalculatedMultiplier.Text = recommended.ToString("F2");
+
+            // 范围夹紧：下限不得低于安全值 0.05（Slider 的 Minimum=0，直接用会把倍数夹到 0 从而禁用手势橡皮）
+            double touchMultiplierMin = TouchMultiplierMinSafeValue;
             double touchMultiplierMax = 5.0;
             try
             {
-                // 若控件已加载，优先以控件的范围为准
+                // 若控件已加载，优先以控件的范围为准，但仍保留安全下限
                 if (TouchMultiplierSlider != null)
                 {
-                    touchMultiplierMin = TouchMultiplierSlider.Minimum;
+                    touchMultiplierMin = Math.Max(TouchMultiplierMinSafeValue, TouchMultiplierSlider.Minimum);
                     touchMultiplierMax = TouchMultiplierSlider.Maximum;
                 }
             }
@@ -1361,7 +1377,7 @@ namespace Ink_Canvas
 
             try
             {
-                var promptText = $"检测到推荐触摸倍数为 {recommended:F2}。\n\n是否启用特殊屏幕并自动调整相关参数？\n将执行：\n- TouchMultiplier = 推荐值\n- IsSpecialScreen = 启用\n- ThresholdValue = 2.5\n- EraserSize 因子 = 0.8\n- BoundsWidth 保持当前模式值";
+                var promptText = $"检测到推荐触摸倍数为 {recommended:F2}。\n\n是否启用特殊屏幕并自动调整相关参数？\n将执行：\n- TouchMultiplier = 推荐值\n- IsSpecialScreen = 启用\n- ThresholdValue = 2.5\n- EraserSize 因子 = 1.0\n- BoundsWidth 保持当前模式值";
                 var result = MessageBoxHelper.Show(promptText, "应用推荐设置", MessageBoxButton.YesNo, MessageBoxImage.Question);
                 if (result == MessageBoxResult.Yes)
                 {
@@ -1369,8 +1385,9 @@ namespace Ink_Canvas
                     Settings.Advanced.TouchMultiplier = recommendedClamped;
                     Settings.Advanced.NibModeBoundsWidthThresholdValue = 2.5;
                     Settings.Advanced.FingerModeBoundsWidthThresholdValue = 2.5;
-                    Settings.Advanced.NibModeBoundsWidthEraserSize = 0.8;
-                    Settings.Advanced.FingerModeBoundsWidthEraserSize = 0.8;
+                    // 与校准窗口一致：EraserSize 归一为 1.0，避免与倍数叠加把橡皮缩得过小
+                    Settings.Advanced.NibModeBoundsWidthEraserSize = 1.0;
+                    Settings.Advanced.FingerModeBoundsWidthEraserSize = 1.0;
 
                     // 更新界面控件（若存在，避免异常）
                     try

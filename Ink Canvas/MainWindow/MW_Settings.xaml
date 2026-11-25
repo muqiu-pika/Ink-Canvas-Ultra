@@ -3122,7 +3122,7 @@
 
                                             FontWeight="Bold"
 
-                                            IsOn="True"
+                                            IsOn="False"
 
                                             OffContent="关"
 
