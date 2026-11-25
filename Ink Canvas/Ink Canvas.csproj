@@ -131,6 +131,26 @@
 		<Resource Include="Resources\Icons-png\penUpright.png" />
 	</ItemGroup>
 	<ItemGroup>
+		<!-- 文档类型专用图标：注册 Windows「打开方式」时作为 DefaultIcon。
+		     用 Content + 复制到输出目录，便于运行时直接按物理路径提取到用户目录
+		     （不依赖 WPF Application 资源流，反射/无 UI 场景也能工作）。 -->
+		<Content Include="Resources\Icons\file-doc.ico">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
+		<Content Include="Resources\Icons\file-docx.ico">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
+		<Content Include="Resources\Icons\file-xls.ico">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
+		<Content Include="Resources\Icons\file-xlsx.ico">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
+		<Content Include="Resources\Icons\file-pdf.ico">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
+	</ItemGroup>
+	<ItemGroup>
 		<!-- 插件目录内容由插件项目生成后自行复制到主程序输出目录，避免主项目先复制时插件尚未生成。 -->
 	</ItemGroup>
 	<ItemGroup>

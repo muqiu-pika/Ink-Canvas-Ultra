@@ -98,6 +98,70 @@ namespace Ink_Canvas.Helpers
         /// <summary>每个扩展名对应的 ProgID，例如 InkCanvasUltra.Document.pdf。</summary>
         private static string ProgIdFor(string ext) => ProgIdPrefix + ext.TrimStart('.').ToLowerInvariant();
 
+        /// <summary>每种格式在资源管理器里显示的友好类型名。</summary>
+        private static string DisplayNameFor(string ext)
+        {
+            switch (ext.ToLowerInvariant())
+            {
+                case ".doc":
+                case ".docx": return "Word 文档";
+                case ".xls":
+                case ".xlsx": return "Excel 工作表";
+                case ".pdf": return "PDF 文档";
+                default: return "Ink Canvas Ultra 文档";
+            }
+        }
+
+        /// <summary>
+        /// 把每种格式的专用图标提取到用户数据目录，返回 扩展名 → ico 路径。
+        ///
+        /// 图标以 Content 形式随程序复制到 &lt;exe目录&gt;\Resources\Icons\file-*.ico，
+        /// 提取到用户目录而非直接引用安装目录，可避免升级或换安装路径后
+        /// DefaultIcon 指向失效、图标变白。
+        /// </summary>
+        /// <param name="baseDir">主程序所在目录（由调用方传入，避免依赖 App.RootPath / EntryAssembly）。</param>
+        private static Dictionary<string, string> EnsureFormatIcons(string baseDir)
+        {
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                string targetDir = Path.Combine(App.UserDataPath, "FileIcons");
+                if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
+
+                foreach (string ext in Extensions)
+                {
+                    string fileName = "file-" + ext.TrimStart('.').ToLowerInvariant();
+                    string target = Path.Combine(targetDir, fileName + ".ico");
+
+                    // 目标已存在且大小合理就复用，避免每次启动都写盘
+                    bool needWrite = true;
+                    try
+                    {
+                        var ti = new FileInfo(target);
+                        if (ti.Exists && ti.Length > 512) needWrite = false;
+                    }
+                    catch { }
+
+                    if (needWrite && !string.IsNullOrEmpty(baseDir))
+                    {
+                        try
+                        {
+                            string physical = Path.Combine(baseDir, "Resources", "Icons", fileName + ".ico");
+                            if (File.Exists(physical)) File.Copy(physical, target, true);
+                        }
+                        catch { }
+                    }
+
+                    if (File.Exists(target)) result[ext] = target;
+                }
+            }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile($"准备文档格式图标失败: {ex.Message}", LogHelper.LogType.Trace);
+            }
+            return result;
+        }
+
         /// <summary>
         /// 注册标准 ProgID 与 Capabilities，让 Ink Canvas Ultra 出现在 Windows「默认应用」候选列表。
         /// HKCU 用户级写入，无需管理员；幂等。
@@ -116,6 +180,12 @@ namespace Ink_Canvas.Helpers
                 string exeName = Path.GetFileName(exePath);
                 string cmdValue = "\"" + exePath + "\" \"%1\"";
 
+                // 先把每种格式的专用图标落到用户数据目录，供 DefaultIcon 引用。
+                // 放在用户目录而不是 exe 同目录，可避免升级/换安装路径后图标路径失效。
+                string exeDir = null;
+                try { exeDir = Path.GetDirectoryName(exePath); } catch { }
+                var iconPaths = EnsureFormatIcons(exeDir);
+
                 // 1) 为每个文档类型注册 ProgID（HKCU\Software\Classes\<ProgID>）
                 foreach (string ext in Extensions)
                 {
@@ -125,7 +195,7 @@ namespace Ink_Canvas.Helpers
                     using (var k = Registry.CurrentUser.CreateSubKey(baseKey))
                     {
                         if (k == null) continue;
-                        k.SetValue(null, "Ink Canvas Ultra 文档", RegistryValueKind.String);  // 展示名
+                        k.SetValue(null, DisplayNameFor(ext), RegistryValueKind.String);
                         k.SetValue("ApplicationName", "Ink Canvas Ultra", RegistryValueKind.String);
                         k.SetValue("ApplicationDescription", "用 Ink Canvas Ultra 打开并自动转换为图片", RegistryValueKind.String);
                     }
@@ -135,7 +205,11 @@ namespace Ink_Canvas.Helpers
                     }
                     using (var k = Registry.CurrentUser.CreateSubKey(baseKey + @"\DefaultIcon"))
                     {
-                        k?.SetValue(null, "\"" + exePath + "\",0", RegistryValueKind.String);
+                        // 优先用该格式专属图标；图标缺失时退回主程序图标
+                        string icon = iconPaths.TryGetValue(ext, out string p) && !string.IsNullOrEmpty(p)
+                            ? "\"" + p + "\",0"
+                            : "\"" + exePath + "\",0";
+                        k?.SetValue(null, icon, RegistryValueKind.String);
                     }
 
                     // 关键：把 ProgID 加入该扩展名的「打开方式」候选列表（只增不删，保留其他程序的条目）
