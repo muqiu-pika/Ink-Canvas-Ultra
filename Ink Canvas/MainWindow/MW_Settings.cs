@@ -890,6 +890,14 @@ namespace Ink_Canvas
             }
         }
 
+        private void ToggleSwitchInterceptSeewoFloatingWindow_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (!isLoaded || _isLoadingSettings) return;
+            Settings.Automation.IsInterceptSeewoFloatingWindow = ToggleSwitchInterceptSeewoFloatingWindow.IsOn;
+            SaveSettingsToFile();
+            ApplySeewoFloatingInterceptor();
+        }
+
         private void ToggleSwitchSaveScreenshotsInDateFolders_Toggled(object sender, RoutedEventArgs e)
         {
             if (!isLoaded || _isLoadingSettings) return;

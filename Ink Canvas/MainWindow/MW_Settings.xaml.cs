@@ -540,6 +540,11 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchAutoKillPptService_Toggled), sender, e);
         }
 
+        private void ToggleSwitchInterceptSeewoFloatingWindow_Toggled(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(ToggleSwitchInterceptSeewoFloatingWindow_Toggled), sender, e);
+        }
+
         private void ToggleSwitchAutoSaveScreenShotInPowerPoint_Toggled(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(ToggleSwitchAutoSaveScreenShotInPowerPoint_Toggled), sender, e);

@@ -22,6 +22,62 @@ namespace Ink_Canvas
         bool isHidingSubPanelsWhenInking = false; // 避免书写时触发二次关闭二级菜单导致动画不连续
         DateTime _lastFixFloatingBarZOrderTimeUtc = DateTime.MinValue;
 
+        // 希沃悬浮窗拦截器（按设置开关启停；运行在独立线程池，UI 事件需 Dispatcher 切回）
+        private Helpers.SeewoFloatingWindowInterceptor _seewoFloatingInterceptor;
+
+        /// <summary>按当前设置启动/停止希沃悬浮窗拦截。供设置加载与开关切换统一调用。</summary>
+        private void ApplySeewoFloatingInterceptor()
+        {
+            try
+            {
+                bool enable = Settings?.Automation?.IsInterceptSeewoFloatingWindow == true;
+                if (enable)
+                {
+                    if (_seewoFloatingInterceptor == null)
+                    {
+                        _seewoFloatingInterceptor = new Helpers.SeewoFloatingWindowInterceptor();
+                        _seewoFloatingInterceptor.WindowIntercepted += OnSeewoWindowIntercepted;
+                    }
+                    _seewoFloatingInterceptor.Start(5000);
+                }
+                else
+                {
+                    _seewoFloatingInterceptor?.Stop();
+                }
+            }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile("启动希沃悬浮窗拦截失败: " + ex.Message, LogHelper.LogType.Warning);
+            }
+        }
+
+        private void OnSeewoWindowIntercepted(object sender, string description)
+        {
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { ShowNotificationAsync($"已拦截希沃悬浮窗：{description}"); } catch { }
+                }));
+            }
+            catch { }
+        }
+
+        /// <summary>退出时释放希沃悬浮窗拦截器（Stop 内部会恢复已隐藏窗口）。</summary>
+        private void DisposeSeewoFloatingInterceptor()
+        {
+            try
+            {
+                if (_seewoFloatingInterceptor != null)
+                {
+                    _seewoFloatingInterceptor.WindowIntercepted -= OnSeewoWindowIntercepted;
+                    _seewoFloatingInterceptor.Dispose();
+                    _seewoFloatingInterceptor = null;
+                }
+            }
+            catch { }
+        }
+
         private void InitTimers()
         {
             timerCheckPPT.Elapsed += TimerCheckPPT_Elapsed;

@@ -336,6 +336,10 @@ namespace Ink_Canvas
         [JsonProperty("isAutoKillEasiNote")]
         public bool IsAutoKillEasiNote { get; set; } = false;
 
+        /// <summary>自动拦截/查杀希沃系列悬浮窗（隐藏窗口而不结束进程）。</summary>
+        [JsonProperty("isInterceptSeewoFloatingWindow")]
+        public bool IsInterceptSeewoFloatingWindow { get; set; } = false;
+
         [JsonProperty("isSaveScreenshotsInDateFolders")]
         public bool IsSaveScreenshotsInDateFolders { get; set; } = false;
 

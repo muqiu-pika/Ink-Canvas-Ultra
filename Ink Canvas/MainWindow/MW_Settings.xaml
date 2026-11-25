@@ -4231,6 +4231,45 @@
 
                                 </ikw:SimpleStackPanel>
 
+                                <ikw:SimpleStackPanel HorizontalAlignment="Left" Orientation="Horizontal">
+
+                                    <ikw:SimpleStackPanel Width="50">
+
+                                        <ui:ToggleSwitch
+
+                                            Name="ToggleSwitchInterceptSeewoFloatingWindow"
+
+                                            FontWeight="Bold"
+
+                                            IsOn="False"
+
+                                            OffContent="关"
+
+                                            OnContent="开"
+
+                                            Toggled="ToggleSwitchInterceptSeewoFloatingWindow_Toggled" />
+
+                                    </ikw:SimpleStackPanel>
+
+                                    <TextBlock
+
+                                        Margin="0,0,14,0"
+
+                                        VerticalAlignment="Center"
+
+                                        FontSize="14"
+
+                                        Foreground="{DynamicResource PopupWindowForeground}"
+
+                                        Text="查杀希沃悬浮窗（隐藏而不结束进程）" />
+
+                                </ikw:SimpleStackPanel>
+
+                                <TextBlock
+                                    Foreground="{DynamicResource SettingsPageAnnotationForeground}"
+                                    Text="# 开启后自动隐藏希沃白板3/5/5C、品课教师端、PPT小工具、桌面画笔/侧栏等悬浮窗，不结束其进程；关闭时自动恢复显示。"
+                                    TextWrapping="Wrap" />
+
                                 <Border
                                     Height="1"
                                     Margin="0,4,0,4"

@@ -251,6 +251,7 @@ namespace Ink_Canvas
         private dynamic ToggleSwitchAutoFoldInPPTSlideShow => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoFoldInPPTSlideShow));
         private dynamic ToggleSwitchAutoKillPptService => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoKillPptService));
         private dynamic ToggleSwitchAutoKillEasiNote => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoKillEasiNote));
+        private dynamic ToggleSwitchInterceptSeewoFloatingWindow => FindXamlPart(SettingsWindow, nameof(ToggleSwitchInterceptSeewoFloatingWindow));
         private dynamic ToggleSwitchAutoSaveStrokesAtClear => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoSaveStrokesAtClear));
         private dynamic ToggleSwitchSaveScreenshotsInDateFolders => FindXamlPart(SettingsWindow, nameof(ToggleSwitchSaveScreenshotsInDateFolders));
         private dynamic ToggleSwitchAutoSaveStrokesAtScreenshot => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoSaveStrokesAtScreenshot));

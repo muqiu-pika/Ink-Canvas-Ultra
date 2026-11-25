@@ -1629,6 +1629,8 @@ namespace Ink_Canvas
         private void StopAllBackgroundTimers()
         {
             try { timerCheckPPT?.Stop(); timerCheckPPT?.Dispose(); } catch { }
+            // 希沃悬浮窗拦截：停止并恢复所有已隐藏窗口
+            DisposeSeewoFloatingInterceptor();
             try { timerKillProcess?.Stop(); timerKillProcess?.Dispose(); } catch { }
             try { timerCheckAutoFold?.Stop(); timerCheckAutoFold?.Dispose(); } catch { }
             try { timerFixFloatingBarZOrder?.Stop(); timerFixFloatingBarZOrder?.Dispose(); } catch { }

@@ -863,6 +863,9 @@ namespace Ink_Canvas
                 {
                     ToggleSwitchAutoKillPptService.IsOn = false;
                 }
+                // 查杀希沃悬浮窗开关
+                if (ToggleSwitchInterceptSeewoFloatingWindow != null)
+                    ToggleSwitchInterceptSeewoFloatingWindow.IsOn = Settings.Automation.IsInterceptSeewoFloatingWindow;
                 if (Settings.Automation.IsAutoSaveStrokesAtClear)
                 {
                     ToggleSwitchAutoSaveStrokesAtClear.IsOn = true;
@@ -1044,6 +1047,9 @@ namespace Ink_Canvas
             {
                 LogHelper.WriteLogToFile("ApplySettingsSideEffects | kill timer: " + ex.Message, LogHelper.LogType.Error);
             }
+
+            // 希沃悬浮窗拦截：按设置开关启动/停止
+            ApplySeewoFloatingInterceptor();
 
             try
             {
