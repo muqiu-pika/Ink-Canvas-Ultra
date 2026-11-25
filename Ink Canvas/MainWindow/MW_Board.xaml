@@ -937,7 +937,7 @@
 
                                 Width="252"
 
-                                Height="250"
+                                Height="Auto"
 
                                 HorizontalAlignment="Left"
 
@@ -1187,11 +1187,23 @@
 
                                             </ikw:SimpleStackPanel>
 
-                                            <ikw:SimpleStackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                            <Grid Margin="0,4,0,0">
+
+                                                <Grid.ColumnDefinitions>
+
+                                                    <ColumnDefinition Width="*" />
+
+                                                    <ColumnDefinition Width="*" />
+
+                                                    <ColumnDefinition Width="*" />
+
+                                                </Grid.ColumnDefinitions>
 
                                                 <RadioButton
 
                                                     Name="BoardGridTypeSquare"
+
+                                                    Grid.Column="0"
 
                                                     Content="方格"
 
@@ -1201,8 +1213,6 @@
 
                                                     FontSize="11"
 
-                                                    Margin="0,0,10,0"
-
                                                     Foreground="{DynamicResource BoardBarForeground}"
 
                                                     Checked="BoardGridType_Checked" />
@@ -1211,13 +1221,13 @@
 
                                                     Name="BoardGridTypeRuled"
 
+                                                    Grid.Column="1"
+
                                                     Content="横线"
 
                                                     GroupName="BoardGridType"
 
                                                     FontSize="11"
-
-                                                    Margin="0,0,10,0"
 
                                                     Foreground="{DynamicResource BoardBarForeground}"
 
@@ -1226,6 +1236,8 @@
                                                 <RadioButton
 
                                                     Name="BoardGridTypeQuad"
+
+                                                    Grid.Column="2"
 
                                                     Content="四线格"
 
@@ -1237,7 +1249,7 @@
 
                                                     Checked="BoardGridType_Checked" />
 
-                                            </ikw:SimpleStackPanel>
+                                            </Grid>
 
                                             <ikw:SimpleStackPanel Margin="0,2,0,0">
 
@@ -1737,7 +1749,7 @@
 
                                         </Border>
 
-                                        <ikw:SimpleStackPanel Orientation="Horizontal">
+                                        <ikw:SimpleStackPanel Margin="0,8,0,0" Orientation="Horizontal">
 
                                             <Viewbox Width="280">
 

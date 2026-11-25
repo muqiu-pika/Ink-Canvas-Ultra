@@ -1867,15 +1867,25 @@
 
                                         SelectedIndex="0"
 
+                                        IsEnabled="False"
+
                                         SelectionChanged="ComboBoxTheme_SelectionChanged">
 
-                                        <ComboBoxItem Content="浅色主题" />
-
-                                        <ComboBoxItem Content="深色主题" />
-
-                                        <ComboBoxItem Content="跟随系统" />
+                                        <ComboBoxItem Content="浅色主题（固定）" />
 
                                     </ComboBox>
+
+                                    <TextBlock
+
+                                        Margin="10,0,0,0"
+
+                                        VerticalAlignment="Center"
+
+                                        FontSize="12"
+
+                                        Foreground="{DynamicResource PopupWindowMutedForeground}"
+
+                                        Text="窗口固定浅色；白板配色随画布底色自动切换" />
 
                                 </ikw:SimpleStackPanel>
 

@@ -51,6 +51,7 @@ namespace Ink_Canvas
                 {
                     // 展开前刷新色板选中态：底色可能刚被插件改动过（如启动时应用了存盘色）
                     UpdateCanvasBackgroundSwatches();
+                    EnsureCanvasPopupSized();
                     AnimationsHelper.ShowWithSlideFromBottomAndFade(BoardGridPaperBorder);
                 }
             }
@@ -58,6 +59,38 @@ namespace Ink_Canvas
             {
                 Helpers.LogHelper.WriteLogToFile("切换画布弹窗失败 | " + ex.Message, Helpers.LogHelper.LogType.Warning);
             }
+        }
+
+        /// <summary>
+        /// 让「画布」弹窗按内容自适应高度：先在隐藏态测量内容高度，再把高度与上边距固定下来，
+        /// 保证弹窗底边始终贴在工具条上方 4px。原先固定 Height=250 会截断下方内容（间距滑条不可见）。
+        /// </summary>
+        private void EnsureCanvasPopupSized()
+        {
+            FrameworkElement popup = BoardGridPaperBorder;
+            if (popup == null) return;
+
+            // Collapsed 状态下 Measure 恒为 0，测量时必须先切到 Hidden（参与布局但不显示）
+            popup.Visibility = Visibility.Hidden;
+            popup.Height = double.NaN;
+            popup.Measure(new Size(popup.Width > 0 ? popup.Width : 252, double.PositiveInfinity));
+
+            // 以内容面板的测量结果为准（Border 自身在同一帧内可能仍返回旧的约束结果），
+            // 加上上下各 1px 边框，得到弹窗最终高度
+            var child = (popup as Border)?.Child as FrameworkElement;
+            child?.Measure(new Size(popup.Width > 0 ? popup.Width : 252, double.PositiveInfinity));
+            double contentHeight = child != null ? child.DesiredSize.Height : 0;
+            double height = contentHeight > 0
+                ? Math.Ceiling(contentHeight) + 2
+                : Math.Ceiling(popup.DesiredSize.Height);
+            if (height > 0)
+            {
+                var margin = popup.Margin;
+                popup.Height = height;
+                // 上边距取负值把弹窗整体抬到工具条上方，底边固定留 4px 间隙
+                popup.Margin = new Thickness(margin.Left, -(height + 4), margin.Right, 0);
+            }
+            popup.Visibility = Visibility.Collapsed;
         }
 
         /// <summary>

@@ -8,4 +8,11 @@
     <SolidColorBrush x:Key="PopupWindowDarkBlueBorderForeground" Opacity="0.8" Color="White" />
 
     <SolidColorBrush x:Key="PopupWindowUpdateAccentBrush" Color="#B45309" />
+
+    <!-- 弹窗内的卡片/输入框等次级容器：保证所有窗口在浅色下使用同一套层级色 -->
+    <SolidColorBrush x:Key="PopupWindowCardBackground" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="PopupWindowCardHoverBackground" Color="#F3F4F6" />
+    <SolidColorBrush x:Key="PopupWindowCardPressedBackground" Color="#E5E7EB" />
+    <SolidColorBrush x:Key="PopupWindowCardBorderBrush" Color="#E5E7EB" />
+    <SolidColorBrush x:Key="PopupWindowMutedForeground" Color="#6B7280" />
 </ResourceDictionary>

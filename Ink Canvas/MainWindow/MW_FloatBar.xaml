@@ -752,7 +752,7 @@
 
                                         </Border>
 
-                                        <ikw:SimpleStackPanel Orientation="Horizontal">
+                                        <ikw:SimpleStackPanel Margin="0,7,0,0" Orientation="Horizontal">
 
                                             <Viewbox Width="245">
 
@@ -3369,7 +3369,9 @@
 
                                     Name="BorderTools"
 
-                                    Margin="-120,-180,-40,40"
+                                    Margin="-120,-260,-40,40"
+
+                                    VerticalAlignment="Bottom"
 
                                     Background="{DynamicResource FloatBarBackground}"
 
@@ -3405,13 +3407,17 @@
 
                                         </Border>
 
-                                        <ikw:SimpleStackPanel HorizontalAlignment="Center">
+                                        <ikw:SimpleStackPanel
+                                            Width="212"
+                                            HorizontalAlignment="Center">
 
                                             <ikw:SimpleStackPanel
 
                                                 Height="45"
 
                                                 Margin="0,4,0,0"
+
+                                                HorizontalAlignment="Center"
 
                                                 Orientation="Horizontal">
 
@@ -3601,7 +3607,10 @@
 
                                             </ikw:SimpleStackPanel>
 
-                                            <ikw:SimpleStackPanel Height="45" Orientation="Horizontal">
+                                            <ikw:SimpleStackPanel
+                                                Height="45"
+                                                HorizontalAlignment="Center"
+                                                Orientation="Horizontal">
 
                                                 <Button
 
@@ -3755,7 +3764,10 @@
 
                                             </ikw:SimpleStackPanel>
 
-                                            <ikw:SimpleStackPanel Height="45" Orientation="Horizontal">
+                                            <ikw:SimpleStackPanel
+                                                Height="45"
+                                                HorizontalAlignment="Center"
+                                                Orientation="Horizontal">
 
                                                 <Button
 
@@ -3908,6 +3920,83 @@
                                                 </Button>
 
                                             </ikw:SimpleStackPanel>
+
+                                            <StackPanel
+                                                Height="28"
+                                                Margin="0,5,0,0"
+                                                HorizontalAlignment="Center"
+                                                Orientation="Horizontal">
+                                                <Border
+                                                    Padding="8,0"
+                                                    BorderBrush="{DynamicResource FloatBarForeground}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4">
+                                                    <StackPanel Orientation="Horizontal">
+                                                    <Button
+                                                        MinWidth="0"
+                                                        Padding="0"
+                                                        BorderThickness="0"
+                                                        Click="BoardLaunchEasiCamera_Click">
+                                                        <ikw:SimpleStackPanel
+                                                            Height="26"
+                                                            Margin="2,0"
+                                                            HorizontalAlignment="Center"
+                                                            Orientation="Horizontal"
+                                                            Spacing="1">
+                                                            <Image
+                                                                Width="15"
+                                                                Height="15"
+                                                                RenderOptions.BitmapScalingMode="HighQuality"
+                                                                Source="/Resources/Icons-png/EasiCamera.png" />
+                                                            <TextBlock
+                                                                VerticalAlignment="Center"
+                                                                FontSize="10"
+                                                                Foreground="{DynamicResource FloatBarForeground}"
+                                                                Text="视频展台" />
+                                                        </ikw:SimpleStackPanel>
+                                                    </Button>
+                                                    <Line
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"
+                                                        Stroke="{DynamicResource FloatBarForeground}"
+                                                        StrokeThickness="1"
+                                                        X1="0"
+                                                        X2="0"
+                                                        Y1="0"
+                                                        Y2="15" />
+                                                    <Button
+                                                        MinWidth="0"
+                                                        Padding="0"
+                                                        BorderThickness="0"
+                                                        Click="BoardLaunchDesmos_Click">
+                                                        <ikw:SimpleStackPanel
+                                                            Height="26"
+                                                            Margin="2,0"
+                                                            HorizontalAlignment="Center"
+                                                            Orientation="Horizontal"
+                                                            Spacing="1">
+                                                            <Image
+                                                                Width="15"
+                                                                Height="15"
+                                                                RenderOptions.BitmapScalingMode="HighQuality"
+                                                                Source="/Resources/Icons-png/Desmos.png">
+                                                                <Image.Clip>
+                                                                    <EllipseGeometry
+                                                                        Center="7.5,7.5"
+                                                                        RadiusX="7.5"
+                                                                        RadiusY="7.5" />
+                                                                </Image.Clip>
+                                                            </Image>
+                                                            <TextBlock
+                                                                VerticalAlignment="Center"
+                                                                FontSize="10"
+                                                                Foreground="{DynamicResource FloatBarForeground}"
+                                                                Text="Desmos" />
+                                                        </ikw:SimpleStackPanel>
+                                                    </Button>
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
 
                                         </ikw:SimpleStackPanel>
 

@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using iNKORE.UI.WPF.Modern;
 
 namespace Ink_Canvas.Helpers
 {
@@ -30,6 +31,9 @@ namespace Ink_Canvas.Helpers
         /// </summary>
         public static void ApplyPopupWindowTheme(bool isLight)
         {
+            // 同一时刻只保留一份弹窗配色字典：否则 Light/Dark 两份会同时存在，
+            // 谁最后合并谁生效，窗口打开顺序不同就会互相“串色”。
+            Remove(isLight ? DarkPopupWindow : LightPopupWindow);
             MergeOnce(isLight ? LightPopupWindow : DarkPopupWindow);
         }
 
@@ -39,6 +43,19 @@ namespace Ink_Canvas.Helpers
         public static void ApplyPopupWindowTheme(string theme)
         {
             ApplyPopupWindowTheme(string.Equals(theme, "Light", StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// 把窗口统一应用为浅色（软件不提供全局暗色模式）：
+        /// 深色只体现在白板画布选择深色时的白板栏/白板内控件（BoardBar* / BoardTheme），
+        /// 设置页、弹窗等窗口永远使用浅色。
+        /// </summary>
+        public static void ApplyWindowTheme(Window window)
+        {
+            if (window == null) return;
+
+            try { ThemeManager.SetRequestedTheme(window, ElementTheme.Light); } catch { }
+            ApplyPopupWindowTheme(true);
         }
 
         public static ResourceDictionary MergeOnce(string relativeSource)

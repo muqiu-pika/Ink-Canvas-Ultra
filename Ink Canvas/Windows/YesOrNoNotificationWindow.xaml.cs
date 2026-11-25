@@ -31,14 +31,8 @@ namespace Ink_Canvas
             MainWindow mainWindow = Application.Current.MainWindow as MainWindow;
             if (mainWindow != null)
             {
-                if (mainWindow.GetMainWindowTheme() == "Light")
-                {
-                    ThemeManager.SetRequestedTheme(this, ElementTheme.Light);
-                }
-                else
-                {
-                    ThemeManager.SetRequestedTheme(this, ElementTheme.Dark);
-                }
+                // 与其它弹窗统一：控件主题 + 弹窗配色字典一起应用
+                ResourceDictionaryHelper.ApplyWindowTheme(this);
 
                 this.Owner = mainWindow;
             }

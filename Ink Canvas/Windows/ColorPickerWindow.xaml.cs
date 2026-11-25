@@ -107,13 +107,8 @@ namespace Ink_Canvas
         {
             try
             {
-                bool isLight = true;
-                if (Application.Current?.MainWindow is MainWindow mainWindow)
-                {
-                    isLight = string.Equals(mainWindow.GetMainWindowTheme(), "Light", StringComparison.OrdinalIgnoreCase);
-                }
-                ThemeManager.SetRequestedTheme(this, isLight ? ElementTheme.Light : ElementTheme.Dark);
-                ResourceDictionaryHelper.ApplyPopupWindowTheme(isLight);
+                // 窗口固定浅色（软件不提供全局暗色模式）
+                ResourceDictionaryHelper.ApplyWindowTheme(this);
             }
             catch { }
         }

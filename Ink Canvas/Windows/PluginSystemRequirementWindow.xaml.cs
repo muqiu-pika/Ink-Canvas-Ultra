@@ -21,6 +21,7 @@ namespace Ink_Canvas
         public PluginSystemRequirementWindow(PluginSystemCheckResult check, string pluginName)
         {
             InitializeComponent();
+            Helpers.ResourceDictionaryHelper.ApplyWindowTheme(this);
 
             _component = check.Component ?? "";
             _installCommand = check.InstallCommand ?? "";

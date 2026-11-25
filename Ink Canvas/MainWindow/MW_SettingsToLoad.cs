@@ -308,7 +308,9 @@ namespace Ink_Canvas
             }
             if (Settings.Appearance != null)
             {
-                ComboBoxTheme.SelectedIndex = Settings.Appearance.Theme;
+                // 软件不提供全局暗色模式：历史配置里的深色/跟随系统统一归位为浅色
+                Settings.Appearance.Theme = 0;
+                ComboBoxTheme.SelectedIndex = 0;
 
                 if (Settings.Appearance.IsEnableDisPlayFloatBarText)
                 {

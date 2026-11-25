@@ -1,4 +1,4 @@
-﻿﻿using Ink_Canvas.Helpers;
+﻿﻿﻿﻿﻿using Ink_Canvas.Helpers;
 using iNKORE.UI.WPF.Modern;
 using System;
 using System.Media;
@@ -18,13 +18,8 @@ namespace Ink_Canvas
         {
             InitializeComponent();
             AnimationsHelper.ShowWithSlideFromBottomAndFade(this, 0.25);
-            if (Application.Current.MainWindow is MainWindow mainWindow)
-            {
-                bool isLight = mainWindow.GetMainWindowTheme() == "Light";
-                ThemeManager.SetRequestedTheme(this, isLight ? ElementTheme.Light : ElementTheme.Dark);
-                // 去重合并，避免每次打开窗口都往应用级资源里堆一份字典
-                ResourceDictionaryHelper.ApplyPopupWindowTheme(isLight);
-            }
+            // 窗口固定浅色（软件不提供全局暗色模式）
+            ResourceDictionaryHelper.ApplyWindowTheme(this);
 
             timer.Elapsed += Timer_Elapsed;
             timer.Interval = 50;

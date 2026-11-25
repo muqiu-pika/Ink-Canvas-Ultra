@@ -36,10 +36,8 @@ namespace Ink_Canvas
             {
                 if (_mainWindow != null)
                 {
-                    bool isLight = _mainWindow.GetMainWindowTheme() == "Light";
-                    ThemeManager.SetRequestedTheme(this, isLight ? ElementTheme.Light : ElementTheme.Dark);
-                    // 去重合并，避免每次打开窗口都往应用级资源里堆一份字典
-                    ResourceDictionaryHelper.ApplyPopupWindowTheme(isLight);
+                    // 窗口固定浅色（软件不提供全局暗色模式）
+                    ResourceDictionaryHelper.ApplyWindowTheme(this);
                     try
                     {
                         var baseBrush = FindResource("PopupWindowDarkBlueBorderBackground") as System.Windows.Media.SolidColorBrush;

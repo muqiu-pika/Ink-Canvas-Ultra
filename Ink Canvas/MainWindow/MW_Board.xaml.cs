@@ -69,10 +69,15 @@ namespace Ink_Canvas
                     + " shapeHost=" + (BoardBorderDrawShapeScaleHost == null ? "null" : "ok"),
                     Helpers.LogHelper.LogType.Info);
 
-                if (BoardPenPalette == null || BoardBorderDrawShape == null) return;
-                if (BoardPenPaletteScaleHost == null || BoardBorderDrawShapeScaleHost == null) return;
+                if (BoardPenPalette == null) return;
 
+                // 内容垂直居中与「图形」面板无关：图形面板未展开时下面的底边对齐会提前返回，
+                // 若把居中也放在其后，用户只打开墨迹面板时就永远不会居中
                 double paletteHeight = BoardPenPalette.ActualHeight;
+                if (paletteHeight >= 80) CenterPaletteContent(BoardPenPalette, paletteHeight);
+
+                if (BoardBorderDrawShape == null) return;
+                if (BoardPenPaletteScaleHost == null || BoardBorderDrawShapeScaleHost == null) return;
                 double shapeHeight = BoardBorderDrawShape.ActualHeight;
                 if (paletteHeight < 80 || shapeHeight < 80) return;
 

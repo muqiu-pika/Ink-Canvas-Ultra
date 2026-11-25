@@ -1,74 +1,154 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using System;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
+using System.IO;
 
 namespace Ink_Canvas.Helpers
 {
     internal class SoftwareLauncher
     {
-        [DllImport("user32.dll")]
-        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
         public static void LaunchEasiCamera(string softwareName)
         {
             string executablePath = FindEasiCameraExecutablePath(softwareName);
+            if (string.IsNullOrEmpty(executablePath)) return;
 
-            if (!string.IsNullOrEmpty(executablePath))
+            try
             {
-                try
-                {
-                    Process.Start(executablePath);
-                    //Console.WriteLine(softwareName + " 启动成功！");
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine("启动失败: " + ex.Message);
-                    //MessageBox.Show("启动失败: " + ex.Message);
-                }
+                Process.Start(executablePath);
             }
-            else
+            catch (Exception ex)
             {
-                //Console.WriteLine(softwareName + " 未找到可执行文件路径。");
+                Console.WriteLine("启动失败: " + ex.Message);
             }
         }
 
+        /// <summary>
+        /// 查找希沃视频展台（EasiCamera）的启动程序。
+        /// 依次尝试：希沃产品注册表 ActualExePath → 卸载信息（64 位/32 位视图、HKLM/HKCU）→ 常见安装目录。
+        /// </summary>
         private static string FindEasiCameraExecutablePath(string softwareName)
         {
-            string executablePath = null;
+            string path = FindFromSeewoRegistry();
+            if (path != null) return path;
 
-            using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall"))
+            foreach (RegistryHive hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
             {
-                foreach (string subkeyName in key.GetSubKeyNames())
+                foreach (RegistryView view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
                 {
-                    using (RegistryKey subkey = key.OpenSubKey(subkeyName))
-                    {
-                        string displayName = subkey.GetValue("DisplayName") as string;
-                        string installLocation = subkey.GetValue("InstallLocation") as string;
-                        string uninstallString = subkey.GetValue("UninstallString") as string;
+                    path = FindFromUninstall(hive, view, softwareName);
+                    if (path != null) return path;
+                }
+            }
 
-                        if (!string.IsNullOrEmpty(displayName) && displayName.Contains(softwareName))
+            foreach (string root in new[]
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+            })
+            {
+                if (string.IsNullOrEmpty(root)) continue;
+                path = FindInInstallDirectory(Path.Combine(root, "Seewo", "EasiCamera"));
+                if (path != null) return path;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// 希沃产品注册表：ActualExePath 指向真实可执行文件。
+        /// 希沃软件在 64 位系统下注册在 WOW6432Node，因此两个注册表视图都要查。
+        /// </summary>
+        private static string FindFromSeewoRegistry()
+        {
+            foreach (RegistryView view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                try
+                {
+                    using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
+                    using (RegistryKey key = hklm.OpenSubKey(@"Software\Seewo\EasiCamera"))
+                    {
+                        string actualExe = key?.GetValue("ActualExePath") as string;
+                        if (!string.IsNullOrEmpty(actualExe) && File.Exists(actualExe)) return actualExe;
+                    }
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        private static string FindFromUninstall(RegistryHive hive, RegistryView view, string softwareName)
+        {
+            try
+            {
+                using (RegistryKey baseKey = RegistryKey.OpenBaseKey(hive, view))
+                using (RegistryKey uninstall = baseKey.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall"))
+                {
+                    if (uninstall == null) return null;
+
+                    foreach (string subkeyName in uninstall.GetSubKeyNames())
+                    {
+                        using (RegistryKey subkey = uninstall.OpenSubKey(subkeyName))
                         {
-                            if (!string.IsNullOrEmpty(installLocation))
-                            {
-                                executablePath = System.IO.Path.Combine(installLocation, "sweclauncher.exe");
-                            }
-                            else if (!string.IsNullOrEmpty(uninstallString))
-                            {
-                                int lastSlashIndex = uninstallString.LastIndexOf("\\");
-                                if (lastSlashIndex >= 0)
-                                {
-                                    string folderPath = uninstallString.Substring(0, lastSlashIndex);
-                                    executablePath = System.IO.Path.Combine(folderPath, "sweclauncher", "sweclauncher.exe");
-                                }
-                            }
-                            break;
+                            if (subkey == null) continue;
+
+                            string displayName = subkey.GetValue("DisplayName") as string;
+                            if (string.IsNullOrEmpty(displayName)) continue;
+
+                            bool isEasiCamera = displayName.Contains(softwareName)
+                                || displayName.IndexOf("EasiCamera", StringComparison.OrdinalIgnoreCase) >= 0;
+                            if (!isEasiCamera) continue;
+
+                            string path = FindInInstallDirectory(subkey.GetValue("InstallLocation") as string);
+                            if (path != null) return path;
+
+                            path = FindInInstallDirectory(GetDirectoryFromCommand(subkey.GetValue("UninstallString") as string));
+                            if (path != null) return path;
                         }
                     }
                 }
             }
+            catch { }
+            return null;
+        }
 
-            return executablePath;
+        /// <summary>从卸载命令中取出所在目录（兼容带引号与带参数两种写法）</summary>
+        private static string GetDirectoryFromCommand(string command)
+        {
+            if (string.IsNullOrWhiteSpace(command)) return null;
+
+            command = command.Trim();
+            if (command.StartsWith("\""))
+            {
+                int end = command.IndexOf('"', 1);
+                if (end > 1) command = command.Substring(1, end - 1);
+            }
+            else
+            {
+                int space = command.IndexOf(' ');
+                if (space > 0) command = command.Substring(0, space);
+            }
+
+            try { return Path.GetDirectoryName(command); } catch { return null; }
+        }
+
+        /// <summary>在安装目录中按希沃常见布局寻找可执行文件</summary>
+        private static string FindInInstallDirectory(string directory)
+        {
+            if (string.IsNullOrWhiteSpace(directory)) return null;
+
+            string[] candidates =
+            {
+                Path.Combine(directory, "EasiCamera.exe"),
+                Path.Combine(directory, "swenlauncher", "swenlauncher.exe"),
+                Path.Combine(directory, "sweclauncher", "sweclauncher.exe"),
+                Path.Combine(directory, "sweclauncher.exe")
+            };
+
+            foreach (string candidate in candidates)
+            {
+                if (File.Exists(candidate)) return candidate;
+            }
+            return null;
         }
     }
 }

@@ -21,6 +21,8 @@ namespace Ink_Canvas
         public MW_Settings()
         {
             InitializeComponent();
+            // 设置窗口跟随主窗口主题（深色/浅色），与其它弹窗配色保持一致
+            ResourceDictionaryHelper.ApplyWindowTheme(this);
             Loaded += SettingsWindow_Loaded;
             // 窗口真正关闭时注销“准备中”登记：否则 MainWindow 的 SettingsWindow 会一直
             // 反查到一个已关闭窗口的实例，导致后续 LoadSettings 把值写进死窗口（用户看不到变化）。

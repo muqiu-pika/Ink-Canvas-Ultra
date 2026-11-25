@@ -82,10 +82,15 @@ namespace Ink_Canvas
                     + " shapeHost=" + (BorderDrawShapeScaleHost == null ? "null" : "ok"),
                     Helpers.LogHelper.LogType.Info);
 
-                if (PenPalette == null || BorderDrawShape == null) return;
-                if (PenPaletteScaleHost == null || BorderDrawShapeScaleHost == null) return;
+                if (PenPalette == null) return;
 
+                // 内容垂直居中与「图形」面板无关：图形面板未展开时下面的底边对齐会提前返回，
+                // 若把居中也放在其后，用户只打开墨迹面板时就永远不会居中
                 double paletteHeight = PenPalette.ActualHeight;
+                if (paletteHeight >= 80) CenterPaletteContent(PenPalette, paletteHeight);
+
+                if (BorderDrawShape == null) return;
+                if (PenPaletteScaleHost == null || BorderDrawShapeScaleHost == null) return;
                 double shapeHeight = BorderDrawShape.ActualHeight;
                 if (paletteHeight < 80 || shapeHeight < 80) return;
 
@@ -413,6 +418,16 @@ namespace Ink_Canvas
         private void BtnExit_Click(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(BtnExit_Click), sender, e);
+        }
+
+        private void BoardLaunchEasiCamera_Click(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(BoardLaunchEasiCamera_Click), sender, e);
+        }
+
+        private void BoardLaunchDesmos_Click(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(BoardLaunchDesmos_Click), sender, e);
         }
 
         private void BtnHighlighterColorBlue_Click(object sender, RoutedEventArgs e)
