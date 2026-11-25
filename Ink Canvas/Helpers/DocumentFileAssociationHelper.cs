@@ -120,6 +120,9 @@ namespace Ink_Canvas.Helpers
 
             try
             {
+                string exeName = Path.GetFileName(exePath);
+                string cmdValue = "\"" + exePath + "\" \"%1\"";
+
                 // 1) 为每个文档类型注册 ProgID（HKCU\Software\Classes\<ProgID>）
                 foreach (string ext in Extensions)
                 {
@@ -129,37 +132,54 @@ namespace Ink_Canvas.Helpers
                     using (var k = Registry.CurrentUser.CreateSubKey(baseKey))
                     {
                         if (k == null) continue;
-                        k.SetValue(null, "Ink Canvas Ultra 文档");                       // 展示名
+                        k.SetValue(null, "Ink Canvas Ultra 文档", RegistryValueKind.String);  // 展示名
                         k.SetValue("ApplicationName", "Ink Canvas Ultra", RegistryValueKind.String);
                         k.SetValue("ApplicationDescription", "用 Ink Canvas Ultra 打开并自动转换为图片", RegistryValueKind.String);
-                        k.SetValue("CurVer", progId, RegistryValueKind.String);
                     }
                     using (var k = Registry.CurrentUser.CreateSubKey(baseKey + @"\shell\open\command"))
                     {
-                        k?.SetValue(null, "\"" + exePath + "\" \"%1\"");
+                        k?.SetValue(null, cmdValue, RegistryValueKind.String);
                     }
                     using (var k = Registry.CurrentUser.CreateSubKey(baseKey + @"\DefaultIcon"))
                     {
-                        k?.SetValue(null, "\"" + exePath + "\",0");
+                        k?.SetValue(null, "\"" + exePath + "\",0", RegistryValueKind.String);
                     }
-                    using (var k = Registry.CurrentUser.CreateSubKey(baseKey + @"\SupportedTypes"))
+
+                    // 关键：把 ProgID 加入该扩展名的「打开方式」候选列表（只增不删，保留其他程序的条目）
+                    using (var owp = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + ext + @"\OpenWithProgids"))
                     {
-                        k?.SetValue(ext, string.Empty, RegistryValueKind.String);
+                        owp?.SetValue(progId, string.Empty, RegistryValueKind.String);
                     }
                 }
 
-                // 2) 注册 Capabilities（Windows「默认应用」列表据此识别本程序）
+                // 2) 注册 Applications\<exe>：这是「打开方式」列表按可执行文件识别程序的必要条件
+                string appKey = @"Software\Classes\Applications\" + exeName;
+                using (var k = Registry.CurrentUser.CreateSubKey(appKey + @"\shell\open\command"))
+                {
+                    k?.SetValue(null, cmdValue, RegistryValueKind.String);
+                }
+                using (var k = Registry.CurrentUser.CreateSubKey(appKey + @"\SupportedTypes"))
+                {
+                    if (k != null)
+                        foreach (string ext in Extensions)
+                            k.SetValue(ext, string.Empty, RegistryValueKind.String);
+                }
+                using (var k = Registry.CurrentUser.CreateSubKey(appKey))
+                {
+                    k?.SetValue("FriendlyAppName", "Ink Canvas Ultra", RegistryValueKind.String);
+                }
+
+                // 3) 注册 Capabilities（键名必须是 FileAssociations，值必须是 ProgID）
                 using (var caps = Registry.CurrentUser.CreateSubKey(CapabilitiesKey))
                 {
                     if (caps != null)
                     {
                         caps.SetValue("ApplicationName", "Ink Canvas Ultra", RegistryValueKind.String);
                         caps.SetValue("ApplicationDescription", "打开 Word / Excel / PDF 文档并自动转换为图片", RegistryValueKind.String);
-                        // FileTypeAssociations 告诉系统本程序可处理哪些扩展名
                         foreach (string ext in Extensions)
                         {
-                            using (var ft = caps.CreateSubKey(@"FileTypeAssociations\" + ext))
-                                ft?.SetValue(null, "Ink Canvas Ultra 文档", RegistryValueKind.String);
+                            using (var fa = caps.CreateSubKey(@"FileAssociations"))
+                                fa?.SetValue(ext, ProgIdFor(ext), RegistryValueKind.String);
                         }
                     }
                 }
@@ -314,9 +334,27 @@ namespace Ink_Canvas.Helpers
                 // 删除我们注册的 ProgID 与 Capabilities（不动 UserChoice 与其他程序的关联）
                 foreach (string ext in Extensions)
                 {
+                    try
+                    {
+                        // 仅移除自己在 OpenWithProgids 中的条目，保留 WPS/Word 等其他程序
+                        using (var owp = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + ext + @"\OpenWithProgids", true))
+                            owp?.DeleteValue(ProgIdFor(ext), false);
+                    }
+                    catch { }
                     try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\" + ProgIdFor(ext), false); }
                     catch { }
                 }
+
+                // 删除 Applications\<exe> 注册（仅本程序的键，不影响其他程序）
+                try
+                {
+                    string exePath = GetExePath();
+                    if (!string.IsNullOrEmpty(exePath))
+                        Registry.CurrentUser.DeleteSubKeyTree(
+                            @"Software\Classes\Applications\" + Path.GetFileName(exePath), false);
+                }
+                catch { }
+
                 try { Registry.CurrentUser.DeleteSubKeyTree(CapabilitiesKey, false); } catch { }
                 try
                 {
