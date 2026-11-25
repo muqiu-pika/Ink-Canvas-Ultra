@@ -10,16 +10,22 @@ using System.Runtime.InteropServices;
 namespace Ink_Canvas.Helpers
 {
     /// <summary>
-    /// 「文档转照片」插件的 Windows 打开方式统一管理（唯一权威）。
+    /// 「文档转照片」插件的 Windows 打开方式管理（唯一权威）。
     ///
-    /// 打开插件设置中的「在 Windows 中添加打开方式（用 Ink Canvas Ultra 自动转换并打开）」时，
-    /// 把 .doc/.docx/.pdf/.xls/.xlsx 的 HKCU「open\command」临时指向本程序；
-    /// 关闭开关、插件被禁用/卸载、主程序启动时检测到插件缺失/禁用/不兼容时，
-    /// 恢复安装前的原值（无原值则删除覆盖项，回到系统默认打开方式）。
+    /// 重要背景（Windows 10/11）：
+    ///   文档类型(.doc/.docx/.pdf/.xls/.xlsx)的「默认打开程序」保存在
+    ///   HKCU\...\FileExts\&lt;ext&gt;\UserChoice，带系统级 ACL(Deny SetValue) 与 Hash 签名。
+    ///   任何程序试图静默改写 UserChoice 或旧式 shell\open\command 都会被 Windows 忽略/重置。
+    ///   唯一稳定、受系统支持的做法是：
+    ///     1) 为本程序注册标准 ProgID 与 Capabilities，使其出现在「默认应用」候选列表；
+    ///     2) 打开 Windows 官方「设置默认应用」页面，由用户点一次完成授权（系统写入 UserChoice）。
     ///
-    /// 覆盖前的原值持久化在用户数据目录（App.UserDataPath），
-    /// 因此即使插件被卸载、其目录连同 settings.ini 一起被删除，仍能恢复用户的原始关联。
-    /// HKCU 写入无需管理员权限。
+    /// 本类职责：
+    ///   - RegisterApplication()：注册 ProgID + Capabilities（幂等，HKCU 用户级，无需管理员）。
+    ///   - EnsureDefaultAssociation()：开关开启时调用；若尚未设为默认，打开设置页引导用户确认。
+    ///   - IsDefaultForAll()：查询是否已经把 5 种文档都设为本程序（避免重复弹窗）。
+    ///   - SyncNow()：按插件存在/启用/兼容状态与设置开关决定是否引导设置；
+    ///     开关关闭/插件禁用/卸载时，撤销我们注册的 ProgID 覆盖，让系统回到原状。
     /// </summary>
     public static class DocumentFileAssociationHelper
     {
@@ -30,14 +36,54 @@ namespace Ink_Canvas.Helpers
         private const string ExeFileName = "Ink Canvas Ultra.exe";
         private const string SettingKey = "autoLaunchOnFileOpen";
 
-        /// <summary>原打开方式备份文件（用户数据目录，不随插件卸载删除）。</summary>
+        // 注册到「默认应用」候选列表中的应用标识与 Capabilities 路径
+        private const string AppRegName = "InkCanvasUltra.Document";
+        private const string CapabilitiesKey = @"Software\Classes\InkCanvasUltra.Document.Capabilities";
+        private const string ProgIdPrefix = "InkCanvasUltra.Document.";
+
+        // UserChoice 原值备份（用于撤销时引导用户恢复；不尝试直接写受保护键）
         private static string BackupFilePath => Path.Combine(App.UserDataPath, "DocumentFileAssociations.json");
 
-        [DllImport("shell32.dll")]
-        private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+        #region Windows Shell COM 接口
 
-        private const int SHCNE_ASSOCCHANGED = 0x08000000;
-        private const uint SHCNF_IDLIST = 0x0000;
+        // IApplicationAssociationRegistration（查询当前默认 / 是否本程序为默认）
+        [ComImport, Guid("4e530b0a-e611-4c77-a3ac-9031d022281b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IApplicationAssociationRegistration
+        {
+            void QueryCurrentDefault([MarshalAs(UnmanagedType.LPWStr)] string query, int atQueryType, int alQueryLevel, out IntPtr association);
+            void QueryAppIsDefault([MarshalAs(UnmanagedType.LPWStr)] string query, int atQueryType, int alQueryLevel, [MarshalAs(UnmanagedType.LPWStr)] string appRegistryName, out bool isDefault);
+            void QueryAppIsDefaultAll(int alQueryLevel, [MarshalAs(UnmanagedType.LPWStr)] string appRegistryName, out bool isDefault);
+            void SetAppAsDefault([MarshalAs(UnmanagedType.LPWStr)] string appRegistryName, [MarshalAs(UnmanagedType.LPWStr)] string set, int atSetType);
+            void SetAppAsDefaultAll([MarshalAs(UnmanagedType.LPWStr)] string appRegistryName);
+            void ClearUserAssociations();
+        }
+
+        // IApplicationAssociationRegistrationUI（打开官方默认应用设置页）
+        [ComImport, Guid("1f76a169-f994-40ac-8fc8-0959e8874710"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IApplicationAssociationRegistrationUI
+        {
+            [PreserveSig]
+            int LaunchAdvancedAssociationUI([MarshalAs(UnmanagedType.LPWStr)] string appRegistryName);
+        }
+
+        [DllImport("ole32.dll")]
+        private static extern int CoCreateInstance(ref Guid clsid, IntPtr outer, int context, ref Guid iid, out IntPtr result);
+
+        private const int AT_FILEEXTENSION = 0;
+        private const int AL_EFFECTIVE = 1;      // 用户级生效值（含 UserChoice）
+        private const int AL_MACHINE = 0;
+
+        private static IApplicationAssociationRegistration GetAar()
+        {
+            Guid clsid = new Guid("591209c7-767b-42b2-9fba-44ee4615f2c7");
+            Guid iid = new Guid("4e530b0a-e611-4c77-a3ac-9031d022281b");
+            IntPtr p;
+            int hr = CoCreateInstance(ref clsid, IntPtr.Zero, 1, ref iid, out p);
+            if (hr != 0 || p == IntPtr.Zero) return null;
+            return (IApplicationAssociationRegistration)Marshal.GetObjectForIUnknown(p);
+        }
+
+        #endregion
 
         private static string GetExePath()
         {
@@ -56,125 +102,258 @@ namespace Ink_Canvas.Helpers
             return null;
         }
 
-        /// <summary>命令是否指向本程序（用于幂等判定与"只删自己的关联"）。</summary>
-        private static bool IsOurCommand(string command)
-        {
-            if (string.IsNullOrEmpty(command)) return false;
-            return command.IndexOf(ExeFileName, StringComparison.OrdinalIgnoreCase) >= 0;
-        }
+        /// <summary>每个扩展名对应的 ProgID，例如 InkCanvasUltra.Document.pdf。</summary>
+        private static string ProgIdFor(string ext) => ProgIdPrefix + ext.TrimStart('.').ToLowerInvariant();
 
-        private static Dictionary<string, string> LoadBackup()
-        {
-            try
-            {
-                if (!File.Exists(BackupFilePath))
-                    return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                var dict = JsonConvert.DeserializeObject<Dictionary<string, string>>(
-                    File.ReadAllText(BackupFilePath));
-                return dict ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            }
-            catch
-            {
-                return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            }
-        }
-
-        private static void SaveBackup(Dictionary<string, string> backup)
-        {
-            try
-            {
-                string dir = Path.GetDirectoryName(BackupFilePath);
-                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                File.WriteAllText(BackupFilePath, JsonConvert.SerializeObject(backup, Formatting.Indented));
-            }
-            catch (Exception ex)
-            {
-                LogHelper.WriteLogToFile($"保存文档打开方式备份失败: {ex.Message}", LogHelper.LogType.Warning);
-            }
-        }
-
-        /// <summary>把对应扩展名的「打开」动作指向 Ink Canvas Ultra（已是本程序则跳过，不覆盖备份）。</summary>
-        public static void Apply(string exePath = null)
+        /// <summary>
+        /// 注册标准 ProgID 与 Capabilities，让 Ink Canvas Ultra 出现在 Windows「默认应用」候选列表。
+        /// HKCU 用户级写入，无需管理员；幂等。
+        /// </summary>
+        public static void RegisterApplication(string exePath = null)
         {
             if (string.IsNullOrEmpty(exePath)) exePath = GetExePath();
-            if (string.IsNullOrEmpty(exePath))
+            if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
             {
-                LogHelper.WriteLogToFile("添加文档打开方式失败：未找到主程序路径", LogHelper.LogType.Warning);
+                LogHelper.WriteLogToFile("注册文档打开方式失败：未找到主程序路径", LogHelper.LogType.Warning);
                 return;
             }
 
-            string commandValue = "\"" + exePath + "\" \"%1\"";
-            var backup = LoadBackup();
-            bool changed = false;
-
-            foreach (string ext in Extensions)
+            try
             {
-                try
+                // 1) 为每个文档类型注册 ProgID（HKCU\Software\Classes\<ProgID>）
+                foreach (string ext in Extensions)
                 {
-                    using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + ext + @"\shell\open\command"))
+                    string progId = ProgIdFor(ext);
+                    string baseKey = @"Software\Classes\" + progId;
+
+                    using (var k = Registry.CurrentUser.CreateSubKey(baseKey))
                     {
-                        if (key == null) continue;
-                        string current = key.GetValue(null) as string;
-                        if (IsOurCommand(current)) continue; // 幂等：已是本程序，不重复覆盖原值备份
-
-                        if (!string.IsNullOrEmpty(current) && !backup.ContainsKey(ext))
-                            backup[ext] = current;           // 首次覆盖前保存用户原打开方式
-
-                        key.SetValue(null, commandValue);
-                        changed = true;
+                        if (k == null) continue;
+                        k.SetValue(null, "Ink Canvas Ultra 文档");                       // 展示名
+                        k.SetValue("ApplicationName", "Ink Canvas Ultra", RegistryValueKind.String);
+                        k.SetValue("ApplicationDescription", "用 Ink Canvas Ultra 打开并自动转换为图片", RegistryValueKind.String);
+                        k.SetValue("CurVer", progId, RegistryValueKind.String);
+                    }
+                    using (var k = Registry.CurrentUser.CreateSubKey(baseKey + @"\shell\open\command"))
+                    {
+                        k?.SetValue(null, "\"" + exePath + "\" \"%1\"");
+                    }
+                    using (var k = Registry.CurrentUser.CreateSubKey(baseKey + @"\DefaultIcon"))
+                    {
+                        k?.SetValue(null, "\"" + exePath + "\",0");
+                    }
+                    using (var k = Registry.CurrentUser.CreateSubKey(baseKey + @"\SupportedTypes"))
+                    {
+                        k?.SetValue(ext, string.Empty, RegistryValueKind.String);
                     }
                 }
-                catch (Exception ex)
-                {
-                    LogHelper.WriteLogToFile($"添加文档打开方式失败 [{ext}]: {ex.Message}", LogHelper.LogType.Warning);
-                }
-            }
 
-            if (changed)
-            {
-                SaveBackup(backup);
+                // 2) 注册 Capabilities（Windows「默认应用」列表据此识别本程序）
+                using (var caps = Registry.CurrentUser.CreateSubKey(CapabilitiesKey))
+                {
+                    if (caps != null)
+                    {
+                        caps.SetValue("ApplicationName", "Ink Canvas Ultra", RegistryValueKind.String);
+                        caps.SetValue("ApplicationDescription", "打开 Word / Excel / PDF 文档并自动转换为图片", RegistryValueKind.String);
+                        // FileTypeAssociations 告诉系统本程序可处理哪些扩展名
+                        foreach (string ext in Extensions)
+                        {
+                            using (var ft = caps.CreateSubKey(@"FileTypeAssociations\" + ext))
+                                ft?.SetValue(null, "Ink Canvas Ultra 文档", RegistryValueKind.String);
+                        }
+                    }
+                }
+                using (var regApps = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications", true)
+                                    ?? Registry.CurrentUser.CreateSubKey(@"Software\RegisteredApplications"))
+                {
+                    regApps?.SetValue(AppRegName, CapabilitiesKey, RegistryValueKind.String);
+                }
+
                 NotifyShell();
-                LogHelper.WriteLogToFile("已添加文档打开方式（用 Ink Canvas Ultra 打开）", LogHelper.LogType.Event);
+                LogHelper.WriteLogToFile("已注册文档打开方式候选应用（Ink Canvas Ultra）", LogHelper.LogType.Event);
+            }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile($"注册文档打开方式候选应用失败: {ex.Message}", LogHelper.LogType.Warning);
             }
         }
 
-        /// <summary>恢复安装前的打开方式（仅处理指向本程序的关联；无备份则删除覆盖项）。</summary>
-        public static void Remove()
+        /// <summary>
+        /// 查询某扩展名的当前默认程序是否已经是本程序的 ProgID。
+        /// </summary>
+        private static bool IsDefaultFor(string ext)
         {
-            var backup = LoadBackup();
-            bool changed = false;
-
-            foreach (string ext in Extensions)
+            try
             {
+                var aar = GetAar();
+                if (aar == null) return false;
+                IntPtr ptr;
+                aar.QueryCurrentDefault(ext, AT_FILEEXTENSION, AL_EFFECTIVE, out ptr);
+                if (ptr == IntPtr.Zero) return false;
+                string current = Marshal.PtrToStringUni(ptr);
+                Marshal.FreeCoTaskMem(ptr);
+                if (string.IsNullOrEmpty(current)) return false;
+                return current.StartsWith(ProgIdPrefix, StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>5 种文档类型是否都已设为本程序为默认（全部为 true 才不再引导）。</summary>
+        private static bool IsDefaultForAll()
+        {
+            return Extensions.All(IsDefaultFor);
+        }
+
+        /// <summary>
+        /// 打开 Windows 官方「设置默认应用」页面，定位到 Ink Canvas Ultra，由用户点一次完成授权。
+        /// 这是 Windows 10/11 上唯一受支持、可持久生效的方式。
+        /// </summary>
+        private static void OpenDefaultAppsSettings()
+        {
+            try
+            {
+                Guid clsid = new Guid("b33a3dc0-0676-11e9-bc42-526af7764f64"); // ApplicationAssociationRegistrationUI
+                Guid iid = new Guid("1f76a169-f994-40ac-8fc8-0959e8874710");
+                IntPtr p;
+                int hr = CoCreateInstance(ref clsid, IntPtr.Zero, 1, ref iid, out p);
+                if (hr != 0 || p == IntPtr.Zero)
+                {
+                    // 回退：直接打开「默认应用」设置页
+                    System.Diagnostics.Process.Start("ms-settings:defaultapps");
+                    return;
+                }
+                var ui = (IApplicationAssociationRegistrationUI)Marshal.GetObjectForIUnknown(p);
                 try
                 {
-                    using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + ext + @"\shell\open\command", writable: true))
-                    {
-                        if (key == null) continue;
-                        string current = key.GetValue(null) as string;
-                        if (!IsOurCommand(current)) continue; // 不是我们的关联，绝不动用户/其他程序的值
-
-                        string previous;
-                        if (backup.TryGetValue(ext, out previous) && LooksLikeSafeCommand(previous))
-                            key.SetValue(null, previous);
-                        else
-                            key.DeleteValue(null, false);      // 无备份：删除覆盖项，回落系统默认
-
-                        changed = true;
-                    }
-                    backup.Remove(ext);
+                    int r = ui.LaunchAdvancedAssociationUI(AppRegName);
+                    if (r != 0)
+                        System.Diagnostics.Process.Start("ms-settings:defaultapps"); // 非 S_OK 时回退
                 }
-                catch (Exception ex)
+                finally
                 {
-                    LogHelper.WriteLogToFile($"恢复文档打开方式失败 [{ext}]: {ex.Message}", LogHelper.LogType.Warning);
+                    Marshal.ReleaseComObject(ui);
                 }
             }
-
-            if (changed)
+            catch
             {
-                SaveBackup(backup);
+                try { System.Diagnostics.Process.Start("ms-settings:defaultapps"); } catch { }
+            }
+        }
+
+        /// <summary>
+        /// 开关开启：注册候选应用；若当前不是默认，则打开设置页引导用户确认。
+        /// 节流：每个会话最多引导一次，且 24 小时内最多引导一次（避免反复弹窗打扰；
+        /// 用户若已完成设置，IsDefaultForAll() 为真则永久不再引导）。
+        /// </summary>
+        private static bool _guidedThisSession = false;
+        private const int GuideCooldownHours = 24;
+        private static string LastGuideFile => Path.Combine(App.UserDataPath, "DocumentAssociationLastGuide.txt");
+
+        private static bool ShouldGuide()
+        {
+            if (_guidedThisSession) return false;
+            try
+            {
+                if (File.Exists(LastGuideFile))
+                {
+                    DateTime last;
+                    if (DateTime.TryParse(File.ReadAllText(LastGuideFile), out last) &&
+                        DateTime.Now - last < TimeSpan.FromHours(GuideCooldownHours))
+                        return false;
+                }
+            }
+            catch { }
+            return true;
+        }
+
+        private static void MarkGuided()
+        {
+            _guidedThisSession = true;
+            try
+            {
+                string dir = Path.GetDirectoryName(LastGuideFile);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(LastGuideFile, DateTime.Now.ToString("O"));
+            }
+            catch { }
+        }
+
+        public static void Apply(string exePath = null)
+        {
+            RegisterApplication(exePath);
+
+            if (IsDefaultForAll())
+            {
+                LogHelper.WriteLogToFile("文档打开方式已是 Ink Canvas Ultra，无需引导", LogHelper.LogType.Trace);
+                return;
+            }
+
+            if (!ShouldGuide()) return;
+
+            LogHelper.WriteLogToFile("文档打开方式尚未设为默认，打开 Windows 设置页引导用户确认", LogHelper.LogType.Event);
+            MarkGuided();
+            OpenDefaultAppsSettings();
+        }
+
+        /// <summary>
+        /// 开关关闭 / 插件禁用 / 卸载：撤销我们注册的 ProgID 与 Capabilities。
+        /// Windows 的 UserChoice 无法被程序静默改回，这里不强行写受保护键；
+        /// 撤销候选注册后，系统在用户下次「打开方式」时不再显示本程序入口，
+        /// 若当前默认仍指向本程序，则打开设置页引导用户改回原程序。
+        /// </summary>
+        public static void Remove()
+        {
+            try
+            {
+                // 记录关闭前是否仍以我们为默认（用于决定是否引导恢复）
+                bool wasDefault = Extensions.Any(IsDefaultFor);
+
+                // 删除我们注册的 ProgID 与 Capabilities（不动 UserChoice 与其他程序的关联）
+                foreach (string ext in Extensions)
+                {
+                    try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\" + ProgIdFor(ext), false); }
+                    catch { }
+                }
+                try { Registry.CurrentUser.DeleteSubKeyTree(CapabilitiesKey, false); } catch { }
+                try
+                {
+                    using (var regApps = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications", true))
+                        regApps?.DeleteValue(AppRegName, false);
+                }
+                catch { }
+
+                // 清理旧的兼容键（早期版本写过 shell\open\command，现已被系统忽略，但保留清理避免残留）
+                foreach (string ext in Extensions)
+                {
+                    try
+                    {
+                        using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + ext + @"\shell\open\command", true))
+                        {
+                            string current = key?.GetValue(null) as string;
+                            if (!string.IsNullOrEmpty(current) &&
+                                current.IndexOf(ExeFileName, StringComparison.OrdinalIgnoreCase) >= 0)
+                                key.DeleteValue(null, false);
+                        }
+                    }
+                    catch { }
+                }
+
                 NotifyShell();
-                LogHelper.WriteLogToFile("已移除文档打开方式（恢复系统默认）", LogHelper.LogType.Event);
+                LogHelper.WriteLogToFile("已撤销文档打开方式候选注册", LogHelper.LogType.Event);
+
+                // 若当前默认仍是我们，引导用户到设置页改回（每个会话最多一次）
+                if (wasDefault && !_guidedThisSession)
+                {
+                    _guidedThisSession = true;
+                    System.Diagnostics.Process.Start("ms-settings:defaultapps");
+                }
+            }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile($"撤销文档打开方式失败: {ex.Message}", LogHelper.LogType.Warning);
             }
         }
 
@@ -185,7 +364,7 @@ namespace Ink_Canvas.Helpers
             {
                 if (string.IsNullOrEmpty(pluginDir)) return true;
                 string settingsFile = Path.Combine(pluginDir, "settings.ini");
-                if (!File.Exists(settingsFile)) return true; // 默认安装即开启
+                if (!File.Exists(settingsFile)) return true;
 
                 foreach (string raw in File.ReadAllLines(settingsFile))
                 {
@@ -198,16 +377,12 @@ namespace Ink_Canvas.Helpers
                 }
                 return true;
             }
-            catch
-            {
-                return true;
-            }
+            catch { return true; }
         }
 
         /// <summary>
-        /// 按当前插件状态同步打开方式：
-        /// 插件已安装 + 启用 + 兼容 + 设置开关开启 → 添加；其余情况（缺失/禁用/不兼容/开关关闭）→ 删除。
-        /// 用于主程序启动自检，以及插件工坊安装/启用/禁用/卸载后的即时同步。
+        /// 按当前插件状态同步：已安装+启用+兼容+开关开启 → 注册候选并按需引导；
+        /// 其余情况 → 撤销候选注册。
         /// </summary>
         public static void SyncNow()
         {
@@ -231,19 +406,8 @@ namespace Ink_Canvas.Helpers
             }
         }
 
-        /// <summary>启动时自检入口（语义别名）。</summary>
+        /// <summary>启动时自检入口。</summary>
         public static void SyncOnStartup() => SyncNow();
-
-        /// <summary>恢复值形态校验：无控制字符、长度合理。</summary>
-        private static bool LooksLikeSafeCommand(string value)
-        {
-            if (string.IsNullOrEmpty(value) || value.Length > 2048) return false;
-            foreach (char ch in value)
-            {
-                if (char.IsControl(ch)) return false;
-            }
-            return true;
-        }
 
         private static void NotifyShell()
         {
@@ -252,6 +416,23 @@ namespace Ink_Canvas.Helpers
                 SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
             }
             catch { }
+        }
+
+        [DllImport("shell32.dll")]
+        private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+        private const int SHCNE_ASSOCCHANGED = 0x08000000;
+        private const uint SHCNF_IDLIST = 0x0000;
+
+        // 保留：备份文件读取兼容早期版本（现仅用于诊断，不再作为恢复依据）
+        private static Dictionary<string, string> LoadBackup()
+        {
+            try
+            {
+                if (!File.Exists(BackupFilePath)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                return JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(BackupFilePath))
+                       ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            }
+            catch { return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
         }
     }
 }
