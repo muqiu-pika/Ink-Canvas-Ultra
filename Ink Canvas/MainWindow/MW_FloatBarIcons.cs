@@ -1285,7 +1285,8 @@ namespace Ink_Canvas
                 RestoreDesktopFloatBarModeAfterBoard();
             }
 
-            ThemeManager.Current.ApplicationTheme = ApplicationTheme.Dark;
+            // 软件不提供全局暗色模式：窗口/弹窗固定浅色；白板深色仅由 BoardTheme 字典控制
+            ThemeManager.Current.ApplicationTheme = ApplicationTheme.Light;
 
             new Thread(new ThreadStart(() =>
             {
@@ -2233,10 +2234,36 @@ namespace Ink_Canvas
         /// </summary>
         private void PrebuildSettingsWindow()
         {
+            // 竞态防护：BeginInvoke 排队后到真正执行之间，应用/Dispatcher 可能已开始关闭。
+            // 此时构造 MW_Settings 会走 Application.LoadComponent，抛
+            // InvalidOperationException("应用程序对象正在关闭")，在 UI 线程形成未处理异常导致闪退。
+            // 因此入口必须重新校验，而非只依赖调度前的检查。
+            try
+            {
+                if (Dispatcher == null || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+                if (Application.Current == null) return;
+            }
+            catch
+            {
+                return;
+            }
+
             if (_settingsWindowInstance != null) return;
             IsSettingsPrebuilding = true;
             _settingsPrebuildWatch = System.Diagnostics.Stopwatch.StartNew();
-            var w = new MW_Settings { Owner = this, ShowActivated = false };
+
+            MW_Settings w;
+            try
+            {
+                w = new MW_Settings { Owner = this, ShowActivated = false };
+            }
+            catch (Exception ex)
+            {
+                // 预构建只是性能优化：任何失败都应静默放弃，回退到点击设置时再延迟构造
+                IsSettingsPrebuilding = false;
+                LogHelper.WriteLogToFile($"设置窗口预构建跳过: {ex.Message}", LogHelper.LogType.Trace);
+                return;
+            }
             long ctorMs = _settingsPrebuildWatch.ElapsedMilliseconds;
             // 预构建阶段在屏幕外 + 隐藏任务栏 + 透明渲染，避免启动时出现“窗口弹出后又自动关闭”的闪烁。
             // 用户点击设置时再移动到主窗口居中显示。
@@ -2259,15 +2286,33 @@ namespace Ink_Canvas
                     _settingsWindowInstance = null;
                 }
                 Helpers.WindowMemoryHelper.ScheduleRelease();
+                // 应用正在退出时不再重新调度，避免关闭链中反复构造窗口
+                try
+                {
+                    if (Dispatcher == null || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+                    if (Application.Current == null) return;
+                }
+                catch { return; }
                 SchedulePrebuildSettingsWindow();
             };
-            // 与正常打开路径保持一致：先填充再 Show，避免屏外首帧也是空内容
-            w.PrepareContentBeforeShow();
-            long prepareMs = _settingsPrebuildWatch.ElapsedMilliseconds - ctorMs;
-            w.Show();
-            LogHelper.WriteLogToFile(
-                $"设置窗口预构建已启动：XAML 解析/构造 {ctorMs}ms + 内容填充 {prepareMs}ms，等待屏外首次渲染",
-                LogHelper.LogType.Trace);
+            try
+            {
+                // 与正常打开路径保持一致：先填充再 Show，避免屏外首帧也是空内容
+                w.PrepareContentBeforeShow();
+                long prepareMs = _settingsPrebuildWatch.ElapsedMilliseconds - ctorMs;
+                w.Show();
+                LogHelper.WriteLogToFile(
+                    $"设置窗口预构建已启动：XAML 解析/构造 {ctorMs}ms + 内容填充 {prepareMs}ms，等待屏外首次渲染",
+                    LogHelper.LogType.Trace);
+            }
+            catch (Exception ex)
+            {
+                // 关闭竞态或渲染失败：放弃预构建实例，避免留下半初始化窗口与未处理异常
+                IsSettingsPrebuilding = false;
+                if (ReferenceEquals(_settingsWindowInstance, w)) _settingsWindowInstance = null;
+                try { w.Close(); } catch { }
+                LogHelper.WriteLogToFile($"设置窗口预构建已中止: {ex.Message}", LogHelper.LogType.Trace);
+            }
         }
 
         /// <summary>

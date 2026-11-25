@@ -15,17 +15,18 @@ namespace Ink_Canvas.Helpers
     /// 重要背景（Windows 10/11）：
     ///   文档类型(.doc/.docx/.pdf/.xls/.xlsx)的「默认打开程序」保存在
     ///   HKCU\...\FileExts\&lt;ext&gt;\UserChoice，带系统级 ACL(Deny SetValue) 与 Hash 签名。
-    ///   任何程序试图静默改写 UserChoice 或旧式 shell\open\command 都会被 Windows 忽略/重置。
-    ///   唯一稳定、受系统支持的做法是：
-    ///     1) 为本程序注册标准 ProgID 与 Capabilities，使其出现在「默认应用」候选列表；
-    ///     2) 打开 Windows 官方「设置默认应用」页面，由用户点一次完成授权（系统写入 UserChoice）。
+    ///   实测确认：写 shell\open\command、SetAppAsDefault(All)、改/删 UserChoice 键
+    ///   均被系统忽略或拒绝，程序无法静默把某格式设为默认。这是微软的防劫持设计。
     ///
-    /// 本类职责：
-    ///   - RegisterApplication()：注册 ProgID + Capabilities（幂等，HKCU 用户级，无需管理员）。
-    ///   - EnsureDefaultAssociation()：开关开启时调用；若尚未设为默认，打开设置页引导用户确认。
-    ///   - IsDefaultForAll()：查询是否已经把 5 种文档都设为本程序（避免重复弹窗）。
-    ///   - SyncNow()：按插件存在/启用/兼容状态与设置开关决定是否引导设置；
-    ///     开关关闭/插件禁用/卸载时，撤销我们注册的 ProgID 覆盖，让系统回到原状。
+    /// 因此本类的职责收敛为「把本程序登记为合法候选」：
+    ///   - RegisterApplication()：注册 ProgID / Applications&lt;exe&gt; / OpenWithProgids /
+    ///     Capabilities + RegisteredApplications（全部 HKCU，无需管理员，幂等）。
+    ///     注册后用户在文件上右键「打开方式」即可看到 Ink Canvas Ultra 并设为默认，
+    ///     由 Windows 自己写 UserChoice，稳定长期有效。
+    ///   - Apply()：开关开启时调用，仅注册候选，不弹任何设置页。
+    ///   - Remove()：开关关闭/插件禁用/卸载时撤销上述注册，仅删本程序条目，
+    ///     保留 WPS / Word 等其他程序的关联。
+    ///   - SyncNow()：按插件存在/启用/兼容状态与设置开关决定注册或撤销。
     /// </summary>
     public static class DocumentFileAssociationHelper
     {
@@ -56,14 +57,6 @@ namespace Ink_Canvas.Helpers
             void SetAppAsDefault([MarshalAs(UnmanagedType.LPWStr)] string appRegistryName, [MarshalAs(UnmanagedType.LPWStr)] string set, int atSetType);
             void SetAppAsDefaultAll([MarshalAs(UnmanagedType.LPWStr)] string appRegistryName);
             void ClearUserAssociations();
-        }
-
-        // IApplicationAssociationRegistrationUI（打开官方默认应用设置页）
-        [ComImport, Guid("1f76a169-f994-40ac-8fc8-0959e8874710"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        private interface IApplicationAssociationRegistrationUI
-        {
-            [PreserveSig]
-            int LaunchAdvancedAssociationUI([MarshalAs(UnmanagedType.LPWStr)] string appRegistryName);
         }
 
         [DllImport("ole32.dll")]
@@ -227,95 +220,24 @@ namespace Ink_Canvas.Helpers
             return Extensions.All(IsDefaultFor);
         }
 
-        /// <summary>
-        /// 打开 Windows 官方「设置默认应用」页面，定位到 Ink Canvas Ultra，由用户点一次完成授权。
-        /// 这是 Windows 10/11 上唯一受支持、可持久生效的方式。
-        /// </summary>
-        private static void OpenDefaultAppsSettings()
-        {
-            try
-            {
-                Guid clsid = new Guid("b33a3dc0-0676-11e9-bc42-526af7764f64"); // ApplicationAssociationRegistrationUI
-                Guid iid = new Guid("1f76a169-f994-40ac-8fc8-0959e8874710");
-                IntPtr p;
-                int hr = CoCreateInstance(ref clsid, IntPtr.Zero, 1, ref iid, out p);
-                if (hr != 0 || p == IntPtr.Zero)
-                {
-                    // 回退：直接打开「默认应用」设置页
-                    System.Diagnostics.Process.Start("ms-settings:defaultapps");
-                    return;
-                }
-                var ui = (IApplicationAssociationRegistrationUI)Marshal.GetObjectForIUnknown(p);
-                try
-                {
-                    int r = ui.LaunchAdvancedAssociationUI(AppRegName);
-                    if (r != 0)
-                        System.Diagnostics.Process.Start("ms-settings:defaultapps"); // 非 S_OK 时回退
-                }
-                finally
-                {
-                    Marshal.ReleaseComObject(ui);
-                }
-            }
-            catch
-            {
-                try { System.Diagnostics.Process.Start("ms-settings:defaultapps"); } catch { }
-            }
-        }
 
         /// <summary>
-        /// 开关开启：注册候选应用；若当前不是默认，则打开设置页引导用户确认。
-        /// 节流：每个会话最多引导一次，且 24 小时内最多引导一次（避免反复弹窗打扰；
-        /// 用户若已完成设置，IsDefaultForAll() 为真则永久不再引导）。
+        /// 开关开启：注册「打开方式」候选（ProgID / Applications / OpenWithProgids / Capabilities）。
+        ///
+        /// 不再自动打开 Windows 设置页。原因是 Win10/11 的默认关联（UserChoice）带 ACL 与 Hash
+        /// 保护，程序无法静默设为默认，而弹设置页需要用户在一堆列表里自己找，体验差。
+        /// 现在只负责把本程序登记为候选，由用户自行「右键文件 → 打开方式 → 选择默认打开方式」
+        /// 完成一次授权（Windows 自己写 UserChoice，稳定且长期有效）。
         /// </summary>
-        private static bool _guidedThisSession = false;
-        private const int GuideCooldownHours = 24;
-        private static string LastGuideFile => Path.Combine(App.UserDataPath, "DocumentAssociationLastGuide.txt");
-
-        private static bool ShouldGuide()
-        {
-            if (_guidedThisSession) return false;
-            try
-            {
-                if (File.Exists(LastGuideFile))
-                {
-                    DateTime last;
-                    if (DateTime.TryParse(File.ReadAllText(LastGuideFile), out last) &&
-                        DateTime.Now - last < TimeSpan.FromHours(GuideCooldownHours))
-                        return false;
-                }
-            }
-            catch { }
-            return true;
-        }
-
-        private static void MarkGuided()
-        {
-            _guidedThisSession = true;
-            try
-            {
-                string dir = Path.GetDirectoryName(LastGuideFile);
-                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                File.WriteAllText(LastGuideFile, DateTime.Now.ToString("O"));
-            }
-            catch { }
-        }
-
         public static void Apply(string exePath = null)
         {
             RegisterApplication(exePath);
 
-            if (IsDefaultForAll())
-            {
-                LogHelper.WriteLogToFile("文档打开方式已是 Ink Canvas Ultra，无需引导", LogHelper.LogType.Trace);
-                return;
-            }
-
-            if (!ShouldGuide()) return;
-
-            LogHelper.WriteLogToFile("文档打开方式尚未设为默认，打开 Windows 设置页引导用户确认", LogHelper.LogType.Event);
-            MarkGuided();
-            OpenDefaultAppsSettings();
+            LogHelper.WriteLogToFile(
+                IsDefaultForAll()
+                    ? "文档打开方式已是 Ink Canvas Ultra"
+                    : "已注册文档打开方式候选；用户可通过右键「打开方式」设为默认",
+                LogHelper.LogType.Trace);
         }
 
         /// <summary>
@@ -382,11 +304,14 @@ namespace Ink_Canvas.Helpers
                 NotifyShell();
                 LogHelper.WriteLogToFile("已撤销文档打开方式候选注册", LogHelper.LogType.Event);
 
-                // 若当前默认仍是我们，引导用户到设置页改回（每个会话最多一次）
-                if (wasDefault && !_guidedThisSession)
+                // 权限只做撤销：不打开设置页打扰用户。
+                // 若用户此前已把本程序设为默认，撤销候选后 UserChoice 仍指向本程序，
+                // 双击文档依旧能启动（只是「打开方式」列表里不再出现），行为可接受。
+                if (wasDefault)
                 {
-                    _guidedThisSession = true;
-                    System.Diagnostics.Process.Start("ms-settings:defaultapps");
+                    LogHelper.WriteLogToFile(
+                        "撤销后当前默认仍指向 Ink Canvas Ultra；如需改回请在文件右键菜单选择其他程序",
+                        LogHelper.LogType.Trace);
                 }
             }
             catch (Exception ex)
