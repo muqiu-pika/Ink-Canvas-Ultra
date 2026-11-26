@@ -106,10 +106,10 @@ namespace Ink_Canvas
 
                 var hostMargin = PenPaletteScaleHost.Margin;
                 if (double.IsNaN(_paletteBaseLeft)) _paletteBaseLeft = hostMargin.Left;
-                // 图形面板 XAML 基线宽 280（与 MW_FloatBar.xaml 中 Width 一致），超出部分即插件宽度补偿量。
+                // 图形面板 XAML 基线宽 250（与 MW_FloatBar.xaml 中 Width 一致），超出部分即插件宽度补偿量。
                 // 图形与墨迹面板各自的缩放系数可能不同（图形面板缩放是独立设置项），
                 // 需要按各自的 ScaleX 换算，保证两块面板的渲染位移一致、间距与未补偿时相同
-                double shapeDeltaWidth = Math.Max(0, BorderDrawShape.Width - 280);
+                double shapeDeltaWidth = Math.Max(0, BorderDrawShape.Width - 250);
                 double shapeScaleX = GetScaleX(BorderDrawShapeScaleHost);
                 double paletteScaleX = GetScaleX(PenPaletteScaleHost);
                 double leftShift = paletteScaleX <= 0.01

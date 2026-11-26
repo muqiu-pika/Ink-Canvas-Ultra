@@ -2217,14 +2217,14 @@
 
                                     x:Name="BorderDrawShapeScaleHost"
 
-                                    Margin="-200,-259,-80,28">
+                                    Margin="-170,-236,-80,28">
 
                                     <Border.RenderTransform>
 
                                         <TransformGroup>
-                                            <TranslateTransform X="-200" Y="-259" />
+                                            <TranslateTransform X="-170" Y="-236" />
                                             <ScaleTransform x:Name="BorderDrawShapeScaleTransform" ScaleX="1" ScaleY="1" />
-                                            <TranslateTransform X="200" Y="259" />
+                                            <TranslateTransform X="170" Y="236" />
                                         </TransformGroup>
 
                                     </Border.RenderTransform>
@@ -2233,9 +2233,9 @@
 
                                     x:Name="BorderDrawShape"
 
-                                    Width="280"
+                                    Width="250"
 
-                                    Height="249"
+                                    Height="226"
 
                                     HorizontalAlignment="Left"
 
@@ -2327,7 +2327,7 @@
 
                                                         Foreground="{DynamicResource FloatBarForeground}"
 
-                                                        Text="图形(第一行支持长按保持选中)" />
+                                                        Text="第一行长按以保持选中" />
 
                                                 </ikw:SimpleStackPanel>
 
@@ -2457,9 +2457,9 @@
 
                                             x:Name="ShapePageShapes"
 
-                                            Width="235"
+                                            Width="210"
 
-                                            MaxHeight="230"
+                                            MaxHeight="185"
 
                                             VerticalAlignment="Top"
 
@@ -2469,7 +2469,7 @@
 
                                                 <ikw:SimpleStackPanel
 
-                                                    Height="50"
+                                                    Height="44"
 
                                                     Orientation="Horizontal"
 
@@ -2539,7 +2539,7 @@
 
                                                 <ikw:SimpleStackPanel
 
-                                                    Height="50"
+                                                    Height="44"
 
                                                     Orientation="Horizontal"
 
@@ -2589,7 +2589,7 @@
 
                                                 <ikw:SimpleStackPanel
 
-                                                    Height="50"
+                                                    Height="44"
 
                                                     Orientation="Horizontal"
 
@@ -2653,7 +2653,7 @@
 
                                                 <ikw:SimpleStackPanel
 
-                                                    Height="50"
+                                                    Height="44"
 
                                                     Orientation="Horizontal"
 
@@ -2753,7 +2753,7 @@
 
                                                 <ikw:SimpleStackPanel
 
-                                                    Height="50"
+                                                    Height="44"
 
                                                     Orientation="Horizontal"
 
