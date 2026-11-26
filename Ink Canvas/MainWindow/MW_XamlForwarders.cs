@@ -76,7 +76,6 @@ namespace Ink_Canvas
         private dynamic BoardToggleSwitchEnableTwoFingerZoom => FindXamlPart(MWBoardHost, nameof(BoardToggleSwitchEnableTwoFingerZoom));
         private dynamic BoardToggleSwitchEnableTwoFingerRotation => FindXamlPart(MWBoardHost, nameof(BoardToggleSwitchEnableTwoFingerRotation));
         private dynamic BoardSelect => FindXamlPart(MWBoardHost, nameof(BoardSelect));
-        private dynamic BoardSelectInPalette => FindXamlPart(MWBoardHost, nameof(BoardSelectInPalette));
         private dynamic BoardPen => FindXamlPart(MWBoardHost, nameof(BoardPen));
         private dynamic BoardPenIcon => FindXamlPart(MWBoardHost, nameof(BoardPenIcon));
         private dynamic BoardPenPalette => FindXamlPart(MWBoardHost, nameof(BoardPenPalette));

@@ -495,11 +495,6 @@ namespace Ink_Canvas
                     BoardEraser.Opacity = 1;
                     BoardSelect.Background = (Brush)Application.Current.FindResource("BoardBarBackground");
                     BoardSelect.Opacity = 1;
-                    if (BoardSelectInPalette != null)
-                    {
-                        BoardSelectInPalette.Background = (Brush)Application.Current.FindResource("BoardBarBackground");
-                        BoardSelectInPalette.Opacity = 1;
-                    }
                     BoardEraserByStrokes.Background = (Brush)Application.Current.FindResource("BoardBarBackground");
                     BoardEraserByStrokes.Opacity = 1;
                 }
@@ -538,11 +533,6 @@ namespace Ink_Canvas
                     else if (mode == "select")
                     {
                         BoardSelect.Background = new ImageBrush(new BitmapImage(new Uri("pack://application:,,,/Resources/Icons-png/check-box-background.png"))) { Opacity = 0.5 };
-                        if (BoardSelectInPalette != null)
-                        {
-                            BoardSelectInPalette.Background = new ImageBrush(new BitmapImage(new Uri("pack://application:,,,/Resources/Icons-png/check-box-background.png"))) { Opacity = 0.5 };
-                            BoardSelectInPalette.Opacity = 0.99;
-                        }
                         // 如果不是来自白板的调用，才更新浮动栏按钮状态
                         if (!isFromBoard)
                         {

@@ -3123,54 +3123,6 @@
 
                         </Button>
                         <Button
-                            Width="60"
-                            Height="55"
-                            Padding="0"
-                            BorderThickness="0"
-                            ToolTip="选择"
-                            Click="SymbolIconSelect_Click">
-                            <Border
-                                x:Name="BoardSelectInPalette"
-                                Width="60"
-                                Height="55"
-                                Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,0.25,1">
-                                <Grid Margin="5">
-                                    <ikw:SimpleStackPanel
-                                        Width="28"
-                                        Height="28"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Top"
-                                        Background="Transparent"
-                                        Orientation="Horizontal">
-                                        <ui:FontIcon
-                                            Width="28"
-                                            Height="22"
-                                            FontFamily="{StaticResource FluentIconFontFamily}"
-                                            FontSize="22"
-                                            Foreground="{DynamicResource BoardBarForeground}"
-                                            Glyph="&#xe958;" />
-                                        <ui:FontIcon
-                                            Width="10"
-                                            Height="22"
-                                            Margin="-14,0,0,-10.5"
-                                            FontFamily="{StaticResource FluentIconFontFamily}"
-                                            FontSize="12"
-                                            Foreground="{DynamicResource BoardBarForeground}"
-                                            Glyph="&#xf8af;" />
-                                    </ikw:SimpleStackPanel>
-                                    <TextBlock
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Bottom"
-                                        FontSize="12"
-                                        Foreground="{DynamicResource BoardBarForeground}"
-                                        Text="选择" />
-                                </Grid>
-                            </Border>
-                        </Button>
-
-                        <Button
 
                             Width="60"
 
