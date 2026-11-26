@@ -233,6 +233,9 @@ namespace Ink_Canvas
             {
                 RemoveTool(entry.FloatRow, entry.FloatTool);
                 RemoveTool(entry.BoardRow, entry.BoardTool);
+                // 插件可能把工具移动到了别的行：记录行里摘不到时按实际父容器补摘，避免卸载后残留
+                RemoveToolFromActualParent(entry.FloatTool);
+                RemoveToolFromActualParent(entry.BoardTool);
                 // 空的插件新建行已被移除，同步清理标记，避免基线测量残留
                 if (entry.FloatRow is Panel fr && fr.Parent == null) _pluginShapeToolRows.Remove(fr);
                 if (entry.BoardRow is Panel br && br.Parent == null) _pluginShapeToolRows.Remove(br);
@@ -243,6 +246,19 @@ namespace Ink_Canvas
             entry.BoardRow = null;
             entry.BoardTool = null;
             entry.Attached = false;
+        }
+
+        /// <summary>工具被插件移动过时（不在记录行中），从其实际父容器里摘除。</summary>
+        private static void RemoveToolFromActualParent(UIElement tool)
+        {
+            try
+            {
+                if (tool is FrameworkElement fe && fe.Parent is Panel parent && parent.Children.Contains(tool))
+                {
+                    parent.Children.Remove(tool);
+                }
+            }
+            catch { }
         }
 
         #region 面板高度自适应（内容不被底边裁切，底边位置保持不变）
@@ -512,9 +528,17 @@ namespace Ink_Canvas
             {
                 var row = (isBoard ? entry.BoardRow : entry.FloatRow) as Panel;
                 var tool = isBoard ? entry.BoardTool : entry.FloatTool;
-                if (row == null || tool == null) continue;
-                int index = row.Children.IndexOf(tool);
-                if (index < 0) continue;
+                if (tool == null) continue;
+                // 插件可能在挂载后把自己的工具移动到其他行（如多边形工具移到 ƒ 上一行）：
+                // 记录行里找不到时按工具实际父容器兜底，保证基线测量仍能完整摘除插件内容
+                int index = row != null ? row.Children.IndexOf(tool) : -1;
+                if (index < 0)
+                {
+                    if (!(tool is FrameworkElement fe) || !(fe.Parent is Panel actualRow)) continue;
+                    row = actualRow;
+                    index = row.Children.IndexOf(tool);
+                    if (index < 0) continue;
+                }
                 removedTools.Add(new RemovedShapeToolItem { Row = row, Index = index, Tool = tool });
                 row.Children.RemoveAt(index);
             }

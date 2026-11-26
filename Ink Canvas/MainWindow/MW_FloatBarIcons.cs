@@ -2614,6 +2614,10 @@ namespace Ink_Canvas
                     ViewboxFloatingBar.Visibility = Visibility.Visible;
                 // 激光笔颜色按模式记忆（跟随该模式的画笔颜色），切换模式后刷新指示点颜色
                 try { UpdateLaserPointerVisual(); } catch { }
+                // 通知插件模式已切换（0=批注/浮动栏，1=白板）。必须在 setter 内触发：
+                // 各切换路径都是先给 currentMode 赋值、随后才 SaveStrokes/ClearStrokes，
+                // 插件（如多边形绘制）得以在旧画布笔迹被存档前保存部分笔迹，避免串画布。
+                try { Plugins.PluginHost.Instance?.RaiseBoardModeChanged(value); } catch { }
             }
         }
 
