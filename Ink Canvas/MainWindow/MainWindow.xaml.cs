@@ -228,6 +228,8 @@ namespace Ink_Canvas
                         Dispatcher.Invoke(() => RegisterPluginShapeTool(id, order, factory)),
                     UnregisterShapeTool = (id) =>
                         Dispatcher.Invoke(() => UnregisterPluginShapeTool(id)),
+                    RefreshShapeToolLayout = () =>
+                        Dispatcher.Invoke(() => RefreshShapePanelSizing()),
                     UnregisterSelectionControlBar = bar =>
                     {
                         Dispatcher.Invoke(() =>

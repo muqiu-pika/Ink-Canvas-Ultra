@@ -573,6 +573,11 @@ namespace Ink_Canvas.Plugins
             catch { }
         }
 
+        public void RefreshShapeToolLayout()
+        {
+            try { _opts.RefreshShapeToolLayout?.Invoke(); } catch { }
+        }
+
         /// <summary>获取指定 plugin 在插件工坊里使用的设置面板工厂（未注册返回 null）。</summary>
         public Func<UIElement> GetSettingsPanelFactory(string pluginId)
         {
@@ -1513,6 +1518,7 @@ namespace Ink_Canvas.Plugins
         // 「图形」面板通用扩展点（浮动栏 + 白板栏）
         public Action<string, int, Func<UIElement>> RegisterShapeTool { get; set; }
         public Action<string> UnregisterShapeTool { get; set; }
+        public Action RefreshShapeToolLayout { get; set; }
         public Func<IReadOnlyList<ToolbarReorderGroup>> GetReorderableToolbarGroups { get; set; }
         public Func<string, IReadOnlyList<string>, bool> ApplyToolbarOrder { get; set; }
         public Action<string> ResetToolbarPlacement { get; set; }

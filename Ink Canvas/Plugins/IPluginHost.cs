@@ -134,6 +134,13 @@ namespace Ink_Canvas.Plugins
         void UnregisterShapeTool(string id);
 
         /// <summary>
+        /// 插件在挂载后自行调整了工具在面板中的位置（如移到其他行）时，
+        /// 触发宿主对「图形」面板宽/高补偿的重新计算，避免图标被等比压缩。
+        /// 未移动过位置时无需调用。
+        /// </summary>
+        void RefreshShapeToolLayout();
+
+        /// <summary>
         /// 获取当前可重排的工具栏分组（浮动工具栏 / 白板工具栏）。
         /// 每个分组列出可在一个条带内调整顺序的功能按钮。
         /// </summary>
