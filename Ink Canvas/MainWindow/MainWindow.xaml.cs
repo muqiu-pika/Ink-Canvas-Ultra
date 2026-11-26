@@ -403,6 +403,53 @@ namespace Ink_Canvas
                     }
                 });
 
+                // 内置路由：document-open-presentation → 文档打开后的统一呈现。
+                // 进入白板模式后展开左侧栏（照片列表/视频展台），供文件关联打开与
+                // 文档转照片插件转换完成两条路径共用；是否跳转由插件设置决定。
+                host.RegisterRouteHandler("document-open-presentation", (entryPoint, parameter) =>
+                {
+                    try
+                    {
+                        return Dispatcher.Invoke(() =>
+                        {
+                            try
+                            {
+                                if (!ShouldJumpToWhiteboardAfterDocumentOpen()) return false;
+                                if (currentMode != 1)
+                                {
+                                    ImageBlackboard_Click(null, null);
+                                }
+                                if (currentMode != 1) return false;
+
+                                // 等模式切换的首帧布局完成后再展开，避免被进入白板时的
+                                // 隐藏逻辑（ImageBlackboard_Click 开头会收起侧栏）覆盖。
+                                Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    try
+                                    {
+                                        if (currentMode == 1) ShowVideoPresenterSidebar();
+                                        LogHelper.WriteLogToFile(
+                                            $"document-open-presentation 完成: mode={currentMode}, sidebar={VideoPresenterSidebar?.Visibility}",
+                                            LogHelper.LogType.Trace);
+                                    }
+                                    catch { }
+                                }), DispatcherPriority.Background);
+                                return true;
+                            }
+                            catch (Exception ex)
+                            {
+                                LogHelper.WriteLogToFile($"document-open-presentation 路由处理失败: {ex.Message}", LogHelper.LogType.Error);
+                                return false;
+                            }
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        LogHelper.WriteLogToFile($"document-open-presentation 路由调度失败: {ex.Message}", LogHelper.LogType.Error);
+                        return false;
+                    }
+                });
+
                 // 内置路由：board-mode → 切换白板/桌面批注模式（参数 "whiteboard" / "desktop"）。
                 // 供插件使用（如文档转照片插件在转换完成后跳转白板）。
                 host.RegisterRouteHandler("board-mode", (entryPoint, parameter) =>
@@ -923,6 +970,49 @@ namespace Ink_Canvas
             catch
             {
                 return true;
+            }
+        }
+
+        /// <summary>
+        /// 文档打开后是否进入白板并展开左侧栏（由文档转照片插件的
+        /// 「转换完成后跳转到白板模式」开关决定；插件未安装时保持默认开启）。
+        /// </summary>
+        private bool ShouldJumpToWhiteboardAfterDocumentOpen()
+        {
+            try
+            {
+                var host = Plugins.PluginHost.Instance;
+                if (host == null || !host.IsRouteAvailable("document-jump-whiteboard")) return true;
+                return host.TriggerRoute("document-jump-whiteboard");
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// 缓存命中时也要走与转换完成相同的呈现流程：进入白板并展开左侧栏。
+        /// </summary>
+        private void ApplyDocumentOpenPresentation()
+        {
+            try
+            {
+                if (!ShouldJumpToWhiteboardAfterDocumentOpen()) return;
+
+                var host = Plugins.PluginHost.Instance;
+                if (host != null && host.IsRouteAvailable("document-open-presentation"))
+                {
+                    host.TriggerRoute("document-open-presentation");
+                    return;
+                }
+
+                if (currentMode != 1) ImageBlackboard_Click(null, null);
+                if (currentMode == 1) ShowVideoPresenterSidebar();
+            }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile($"应用文档打开呈现失败: {ex.Message}", LogHelper.LogType.Warning);
             }
         }
 
@@ -3271,6 +3361,7 @@ namespace Ink_Canvas
                     string.Equals(StripChunkSuffix(p.SourceFilePath), filePath, StringComparison.OrdinalIgnoreCase)))
                 {
                     ShowNotificationAsync("该文档照片已在照片列表中", true);
+                    ApplyDocumentOpenPresentation();
                     return;
                 }
 
@@ -3284,6 +3375,7 @@ namespace Ink_Canvas
                         // 让插件继续监视该文档的外部修改（不触发转换）
                         try { Plugins.PluginHost.Instance?.TriggerRoute("document-watch", filePath); } catch { }
                         ShowNotificationAsync("已从本地缓存加载该文档照片", true);
+                        ApplyDocumentOpenPresentation();
                         return;
                     }
                 }

@@ -178,7 +178,9 @@ namespace Ink_Canvas.Helpers
             try
             {
                 string exeName = Path.GetFileName(exePath);
-                string cmdValue = "\"" + exePath + "\" \"%1\"";
+                // 显式带 --open-document：软件未运行时也由系统按此命令直接拉起，
+                // 并把文件路径作为参数传入（兼容旧版直接传 "%1" 的注册项）。
+                string cmdValue = "\"" + exePath + "\" --open-document \"%1\"";
 
                 // 先把每种格式的专用图标落到用户数据目录，供 DefaultIcon 引用。
                 // 放在用户目录而不是 exe 同目录，可避免升级/换安装路径后图标路径失效。

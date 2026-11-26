@@ -329,12 +329,13 @@ namespace Ink_Canvas.Plugins
                 }
             }
 
-            if (_routeTable.TryGetValue(route, out var ep))
+            // 主程序内建路由不一定由插件 manifest 的 entryPoints 声明（如 board-mode、
+            // document-open-presentation）。只要注册过内置处理器就应可直接触发，
+            // 否则 IsRouteAvailable 为 false，插件侧会误以为能力不可用。
+            if (_builtinRouteHandlers.TryGetValue(route, out var handler))
             {
-                if (_builtinRouteHandlers.TryGetValue(route, out var handler))
-                {
-                    return handler(ep, parameter);
-                }
+                _routeTable.TryGetValue(route, out var ep);
+                return handler(ep, parameter);
             }
             return false;
         }
@@ -1208,7 +1209,9 @@ namespace Ink_Canvas.Plugins
         public bool IsRouteAvailable(string route)
         {
             if (string.IsNullOrEmpty(route)) return false;
-            return _routeTable.ContainsKey(route) || _pluginRouteHandlers.ContainsKey(route);
+            return _routeTable.ContainsKey(route)
+                || _pluginRouteHandlers.ContainsKey(route)
+                || _builtinRouteHandlers.ContainsKey(route);
         }
 
         /// <summary>获取所有已加载 plugin 的 manifest</summary>

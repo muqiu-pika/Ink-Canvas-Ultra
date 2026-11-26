@@ -526,10 +526,23 @@ namespace Ink_Canvas
         {
             if (args == null || args.Length == 0) return;
 
-            foreach (string arg in args)
+            for (int i = 0; i < args.Length; i++)
             {
+                string arg = args[i];
                 string lowerArg = arg.ToLower();
-                
+
+                // 文件关联注册命令：Ink Canvas Ultra.exe --open-document "<路径>"
+                // 显式参数可避免把以 "-" 开头的文件名误判为启动开关。
+                if (lowerArg == "--open-document" || lowerArg == "-o")
+                {
+                    if (i + 1 < args.Length && IsDocumentFilePath(args[i + 1]))
+                    {
+                        PendingDocumentPath = args[i + 1];
+                        i++;
+                    }
+                    continue;
+                }
+
                 if (lowerArg.StartsWith("inkcanvasultra://"))
                 {
                     string path = lowerArg.Substring("inkcanvasultra://".Length);
