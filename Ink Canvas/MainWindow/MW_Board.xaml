@@ -3123,14 +3123,6 @@
 
                         </Button>
 
-                        <!--  占位：此处原为「选择」按钮，已移除（白板主工具栏已有同名按钮）。
-                              保留等宽占位以维持墨迹选项面板原有宽度与布局，不留空档也不触发面板尺寸变化。  -->
-                        <Border
-                            Width="60"
-                            Height="55"
-                            Background="Transparent"
-                            BorderThickness="0" />
-
                         <Button
 
                             Width="60"
