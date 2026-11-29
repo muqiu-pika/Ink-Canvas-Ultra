@@ -71,6 +71,10 @@ namespace Ink_Canvas
             // 手写笔活动监听：用于手掌误触保护（用笔书写时的手指/手掌触点不切橡皮擦）
             InitializePenActivityTracking();
 
+            // 「图形」面板统一网格：无论是否安装插件都要格子状对齐
+            //（Loaded 优先级排队，等 MW_FloatBar/MW_Board 子控件加载完成后再摆）
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RefreshShapePanelSizing));
+
             BlackboardLeftSide.Visibility = Visibility.Collapsed;
             BlackboardCenterSide.Visibility = Visibility.Collapsed;
             BlackboardRightSide.Visibility = Visibility.Collapsed;

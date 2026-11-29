@@ -391,38 +391,21 @@ namespace Ink_Canvas
 
         #region 图形面板统一网格（所有图标 26×26、横竖严格对齐）
 
-        // 网格参数：图标边长 26，行首左留白 16，图标间距 6 → 6 图标行宽 = 16+6*26+5*6=202 < 210，
-        // 既让所有行落在同一套列网格上，又不把面板撑宽（Viewbox 保持基线宽度）。
+        // 网格参数：图标边长 26，行首左留白 16，图标间距 6 → 所有行落在同一套列网格上
+        //（第 k 列左缘 = 16 + k*(26+6)）。行宽不固定：行尾贴齐该行最后一个图标，
+        // 窗口宽度由最宽行决定，安装插件变宽、卸载收窄，右侧不留空。
         private const double ShapeIconCell = 26;
         private const double ShapeIconVMargin = 9;    // 行高 44，(44-26)/2，垂直居中
         private const double ShapeIconLeftPad = 16;   // 每行第一个图标的左留白
         private const double ShapeIconSpacing = 6;
-        // 固定 6 格行宽：16 + 6*26 + 5*6 = 202。行宽固定后，宿主测量“含/不含插件”一致，
-        // deltaWidth 恒为 0，面板保持基线大小；后两行仅 5 个图标时右侧自然留白一格。
-        private const double ShapeRowFixedWidth = ShapeIconLeftPad + 6 * ShapeIconCell + 5 * ShapeIconSpacing;
-
-        private sealed class ShapeIconOriginal
-        {
-            public double Width;
-            public double Height;
-            public Thickness Margin;
-            public VerticalAlignment Vertical;
-            public HorizontalAlignment Horizontal;
-        }
-        // 记录图标原始布局，插件全部卸载后恢复 XAML 原生外观
-        private static readonly Dictionary<FrameworkElement, ShapeIconOriginal> _shapeIconOriginals =
-            new Dictionary<FrameworkElement, ShapeIconOriginal>();
-        private static readonly Dictionary<Panel, double> _shapeRowOriginalSpacing =
-            new Dictionary<Panel, double>();
-        private static readonly Dictionary<Panel, double> _shapeRowOriginalWidth =
-            new Dictionary<Panel, double>();
 
         /// <summary>
         /// 把面板内所有可见图标（内置 Image + 插件工具）统一到同一套网格：
         /// 26×26 方形单元格、垂直居中、行首统一起点、统一图标间距。
-        /// 横向（同排等距）与竖向（跨排同列）因此严格对齐。插件全部卸载时恢复 XAML 原始布局。
+        /// 横向（同排等距）与竖向（跨排同列）因此严格对齐。无论是否安装插件都应用，
+        /// 保证「图形」面板在两种状态下外观一致。
         /// </summary>
-        private void ApplyShapeGrid(Panel panel, bool hasPluginTools)
+        private void ApplyShapeGrid(Panel panel)
         {
             try
             {
@@ -430,53 +413,14 @@ namespace Ink_Canvas
                 {
                     if (!(child is Panel row)) continue;
 
-                    if (!hasPluginTools)
-                    {
-                        if (_shapeRowOriginalSpacing.TryGetValue(row, out double os))
-                            SetSimpleStackSpacing(row, os);
-                        if (_shapeRowOriginalWidth.TryGetValue(row, out double ow))
-                            row.Width = ow;
-                    }
-                    else
-                    {
-                        if (!_shapeRowOriginalSpacing.ContainsKey(row))
-                            _shapeRowOriginalSpacing[row] = GetSimpleStackSpacing(row);
-                        if (!_shapeRowOriginalWidth.ContainsKey(row))
-                            _shapeRowOriginalWidth[row] = row.Width;
-                        SetSimpleStackSpacing(row, ShapeIconSpacing);
-                        row.Width = ShapeRowFixedWidth; // 固定行宽，保证面板尺寸恒定
-                    }
+                    SetSimpleStackSpacing(row, ShapeIconSpacing);
+                    row.Width = double.NaN; // 行宽自然：行尾贴齐最后一个图标，窗口宽度由最宽行决定
 
                     bool first = true;
                     foreach (UIElement u in row.Children)
                     {
                         if (!(u is FrameworkElement fe)) continue;
                         if (fe.Visibility == Visibility.Collapsed) continue; // 折叠图标不占位
-
-                        if (!hasPluginTools)
-                        {
-                            if (_shapeIconOriginals.TryGetValue(fe, out var orig))
-                            {
-                                fe.Width = orig.Width;
-                                fe.Height = orig.Height;
-                                fe.Margin = orig.Margin;
-                                fe.VerticalAlignment = orig.Vertical;
-                                fe.HorizontalAlignment = orig.Horizontal;
-                            }
-                            continue;
-                        }
-
-                        if (!_shapeIconOriginals.ContainsKey(fe))
-                        {
-                            _shapeIconOriginals[fe] = new ShapeIconOriginal
-                            {
-                                Width = fe.Width,
-                                Height = fe.Height,
-                                Margin = fe.Margin,
-                                Vertical = fe.VerticalAlignment,
-                                Horizontal = fe.HorizontalAlignment
-                            };
-                        }
 
                         fe.Width = ShapeIconCell;
                         fe.Height = ShapeIconCell;
@@ -492,17 +436,6 @@ namespace Ink_Canvas
             {
                 LogHelper.WriteLogToFile("应用图形面板网格失败: " + ex.Message, LogHelper.LogType.Warning);
             }
-        }
-
-        private static double GetSimpleStackSpacing(Panel panel)
-        {
-            try
-            {
-                var p = panel.GetType().GetProperty("Spacing");
-                if (p != null && p.GetValue(panel) is double d) return d;
-            }
-            catch { }
-            return 0;
         }
 
         private static void SetSimpleStackSpacing(Panel panel, double value)
@@ -586,42 +519,27 @@ namespace Ink_Canvas
             }
 
             // 统一网格：把面板内所有图标（内置 + 插件）摆到同一套 26×26 列网格上。
-            // 有插件工具时应用网格，全部卸载时恢复 XAML 原生布局。
-            bool hasPluginTools = _pluginShapeToolEntries.Values.Any(e =>
-            {
-                var tool = isBoard ? e.BoardTool : e.FloatTool;
-                return tool is FrameworkElement fe && fe.Parent != null;
-            });
-            ApplyShapeGrid(panel, hasPluginTools);
+            // 无论是否安装插件都应用，两种状态外观一致。
+            ApplyShapeGrid(panel);
 
             MeasureShapePanel(panel, isBoard,
                 out double baseWidth, out double baseHeight,
                 out double currentWidth, out double currentHeight);
             if (baseWidth <= 0 || currentWidth <= 0) return;
 
-            bool fixedMaxHeight = !double.IsNaN(baseline.ViewboxMaxHeight) && !double.IsInfinity(baseline.ViewboxMaxHeight);
+            // 网格化后所有图标统一 26×26，内容自然尺寸就是基准（Viewbox 缩放恒为 1，图标保持 26px）：
+            // 槽宽直接跟随最宽行、边框宽 = 槽宽 + 右留白——安装插件变宽、卸载收窄，窗口右侧始终贴合内容。
+            // 右留白 17 = 边框 1px + 与行首 16px 左缩进对称的右留白；标题栏横贯整个窗口宽度，不受影响。
+            double deltaWidth = currentWidth - baseline.ViewboxWidth; // 有符号：正=左缘向左扩展，负=左缘向右收
 
-            // 基线缩放比 = Viewbox 实际会采用的比例：内容被等比放大/缩小以塞进
-            // 「槽宽(210) × MaxHeight」，取二者中较小者。新增内容后只要把槽宽/上限
-            // 按同一比例补齐，图标缩放就与未装插件时完全一致（不会整体变小）
-            double scaleW = baseWidth > 0 ? baseline.ViewboxWidth / baseWidth : 1.0;
-            double scaleH = fixedMaxHeight && baseHeight > 0 ? baseline.ViewboxMaxHeight / baseHeight : 1.0;
-            double scale = Math.Max(0.01, Math.Min(scaleW, scaleH));
-
-            // 宽度：槽宽补到「内容宽 × 基线比例」
-            double deltaWidth = Math.Max(0, currentWidth * scale - baseline.ViewboxWidth);
-            // 高度上限：内容行数变多时抬到「内容高 × 基线比例」，否则上限会反过来压小图标
-            double deltaHeight = Math.Max(0, currentHeight * scale - baseline.ViewboxMaxHeight);
-
-            double newViewboxWidth = baseline.ViewboxWidth + deltaWidth;
-            double newBorderWidth = baseline.BorderWidth + deltaWidth;
+            double newViewboxWidth = currentWidth;
+            double newBorderWidth = currentWidth + 17;
 
             if (Math.Abs(viewbox.Width - newViewboxWidth) > 0.01) viewbox.Width = newViewboxWidth;
             if (Math.Abs(border.Width - newBorderWidth) > 0.01) border.Width = newBorderWidth;
 
-            // 宽度补偿向左扩展：面板右缘保持原位、左缘左移 delta。
-            // 面板左缘原本就位于工具栏锚点左侧（-200），向左长更安全；
-            // 若向右扩，浮动栏/白板栏拖到屏幕右侧时面板会超出屏幕显示范围。
+            // 宽度补偿沿左缘伸缩：面板右缘保持原位、左缘随内容宽度移动。
+            // 面板左缘原本就位于工具栏锚点左侧（-200），向右收不影响锚点附近布局。
             double newLeft = baseline.HostMarginLeft - deltaWidth;
             if (Math.Abs(scaleHost.Margin.Left - newLeft) > 0.01)
             {
@@ -630,9 +548,8 @@ namespace Ink_Canvas
                 SetShapeScaleAnchorX(scaleHost, -newLeft);
             }
 
-            // 内容行数变化：上限随之增减。原来只在增大时赋值，插件把工具移走后
-            // 上限会永久停留在放大值，面板窗口因此一直偏大。
-            double newMaxHeight = baseline.ViewboxMaxHeight + deltaHeight;
+            // 高度上限跟随内容行数，避免上限反过来压小图标
+            double newMaxHeight = Math.Max(currentHeight, baseline.ViewboxMaxHeight);
             if (Math.Abs(viewbox.MaxHeight - newMaxHeight) > 0.01) viewbox.MaxHeight = newMaxHeight;
 
             // 内容（含 MaxHeight 变化）重新核算面板高度与底边
