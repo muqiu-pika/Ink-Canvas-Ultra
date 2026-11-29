@@ -317,6 +317,20 @@ namespace Ink_Canvas.Helpers
         }
 
         /// <summary>
+        /// 软件正在退出：此时插件 Shutdown 里触发的 Remove() 不应撤销注册。
+        /// 否则正常关闭后 ProgID 被删，而 UserChoice 仍指向它（悬空），
+        /// 软件未运行时双击文档无法拉起本程序——与「关闭状态下打开文档自动启动」相悖。
+        /// 注册只在插件被禁用/卸载/开关关闭时撤销（这些路径不经过 PluginHost.ShutdownAll）。
+        /// </summary>
+        public static bool IsApplicationExiting { get; private set; }
+
+        /// <summary>由 PluginHost.ShutdownAll 在卸载插件前调用。</summary>
+        public static void NotifyApplicationExiting()
+        {
+            IsApplicationExiting = true;
+        }
+
+        /// <summary>
         /// 开关关闭 / 插件禁用 / 卸载：撤销我们注册的 ProgID 与 Capabilities。
         /// Windows 的 UserChoice 无法被程序静默改回，这里不强行写受保护键；
         /// 撤销候选注册后，系统在用户下次「打开方式」时不再显示本程序入口，
@@ -324,6 +338,9 @@ namespace Ink_Canvas.Helpers
         /// </summary>
         public static void Remove()
         {
+            // 软件退出：保留注册，保证下次关闭状态下双击文档仍能拉起本程序
+            if (IsApplicationExiting) return;
+
             try
             {
                 // 记录关闭前是否仍以我们为默认（用于决定是否引导恢复）
@@ -381,12 +398,12 @@ namespace Ink_Canvas.Helpers
                 LogHelper.WriteLogToFile("已撤销文档打开方式候选注册", LogHelper.LogType.Event);
 
                 // 权限只做撤销：不打开设置页打扰用户。
-                // 若用户此前已把本程序设为默认，撤销候选后 UserChoice 仍指向本程序，
-                // 双击文档依旧能启动（只是「打开方式」列表里不再出现），行为可接受。
+                // 注意：撤销后 ProgID 已不存在，若 UserChoice 仍指向本程序则成为悬空关联，
+                // 双击文档无法启动本程序——因此软件退出时不走这里（见 IsApplicationExiting）。
                 if (wasDefault)
                 {
                     LogHelper.WriteLogToFile(
-                        "撤销后当前默认仍指向 Ink Canvas Ultra；如需改回请在文件右键菜单选择其他程序",
+                        "撤销后当前默认仍指向 Ink Canvas Ultra（关联已悬空），请在文件右键菜单重新选择打开方式",
                         LogHelper.LogType.Trace);
                 }
             }

@@ -1440,6 +1440,10 @@ namespace Ink_Canvas.Plugins
         {
             try
             {
+                // 软件退出：插件 Shutdown 里的清理不得撤销文档打开方式注册，
+                // 否则下次关闭状态下双击文档无法拉起本程序。
+                DocumentFileAssociationHelper.NotifyApplicationExiting();
+
                 ApplicationExiting?.Invoke(this, EventArgs.Empty);
 
                 foreach (var p in _loaded)
