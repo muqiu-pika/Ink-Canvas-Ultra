@@ -181,6 +181,7 @@ namespace Ink_Canvas
         private dynamic ToggleSwitchEnableTriangleRecognition => FindXamlPart(SettingsWindow, nameof(ToggleSwitchEnableTriangleRecognition));
         private dynamic ToggleSwitchEnableRectangleRecognition => FindXamlPart(SettingsWindow, nameof(ToggleSwitchEnableRectangleRecognition));
         private dynamic ToggleSwitchEnableCircleRecognition => FindXamlPart(SettingsWindow, nameof(ToggleSwitchEnableCircleRecognition));
+        private dynamic ToggleSwitchEnableHexagonRecognition => FindXamlPart(SettingsWindow, nameof(ToggleSwitchEnableHexagonRecognition));
         private dynamic ToggleSwitchAutoStraightenLine => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoStraightenLine));
         private dynamic AutoStraightenLineThresholdSlider => FindXamlPart(SettingsWindow, nameof(AutoStraightenLineThresholdSlider));
         private dynamic LineStraightenSensitivitySlider => FindXamlPart(SettingsWindow, nameof(LineStraightenSensitivitySlider));

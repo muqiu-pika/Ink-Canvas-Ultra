@@ -1252,6 +1252,7 @@ namespace Ink_Canvas
         private bool _backupTriangle = false;
         private bool _backupRectangle = false;
         private bool _backupCircle = false;
+        private bool _backupHexagon = false;
         private bool _backupAutoStraighten = false;
         private bool _backupLineEndpointSnapping = false;
         private bool _backupStopTiming = false;
@@ -1273,6 +1274,8 @@ namespace Ink_Canvas
                             ToggleSwitchEnableRectangleRecognition.IsOn = _backupRectangle;
                         if (ToggleSwitchEnableCircleRecognition != null)
                             ToggleSwitchEnableCircleRecognition.IsOn = _backupCircle;
+                        if (ToggleSwitchEnableHexagonRecognition != null)
+                            ToggleSwitchEnableHexagonRecognition.IsOn = _backupHexagon;
                         if (ToggleSwitchAutoStraightenLine != null)
                             ToggleSwitchAutoStraightenLine.IsOn = _backupAutoStraighten;
                         if (ToggleSwitchLineEndpointSnapping != null)
@@ -1290,6 +1293,7 @@ namespace Ink_Canvas
                         _backupTriangle = ToggleSwitchEnableTriangleRecognition?.IsOn ?? false;
                         _backupRectangle = ToggleSwitchEnableRectangleRecognition?.IsOn ?? false;
                         _backupCircle = ToggleSwitchEnableCircleRecognition?.IsOn ?? false;
+                        _backupHexagon = ToggleSwitchEnableHexagonRecognition?.IsOn ?? false;
                         _backupAutoStraighten = ToggleSwitchAutoStraightenLine?.IsOn ?? false;
                         _backupLineEndpointSnapping = ToggleSwitchLineEndpointSnapping?.IsOn ?? false;
                         _backupStopTiming = ToggleSwitchStopTimingStraighten?.IsOn ?? false;
@@ -1301,6 +1305,8 @@ namespace Ink_Canvas
                         ToggleSwitchEnableRectangleRecognition.IsOn = false;
                     if (ToggleSwitchEnableCircleRecognition != null)
                         ToggleSwitchEnableCircleRecognition.IsOn = false;
+                    if (ToggleSwitchEnableHexagonRecognition != null)
+                        ToggleSwitchEnableHexagonRecognition.IsOn = false;
                     if (ToggleSwitchAutoStraightenLine != null)
                         ToggleSwitchAutoStraightenLine.IsOn = false;
                     if (ToggleSwitchLineEndpointSnapping != null)
@@ -1571,6 +1577,13 @@ namespace Ink_Canvas
         {
             if (!isLoaded || _isLoadingSettings) return;
             Settings.InkToShape.IsInkToShapeCircle = ToggleSwitchEnableCircleRecognition.IsOn;
+            SaveSettingsToFile();
+        }
+
+        private void ToggleSwitchEnableHexagonRecognition_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (!isLoaded || _isLoadingSettings) return;
+            Settings.InkToShape.IsInkToShapeHexagon = ToggleSwitchEnableHexagonRecognition.IsOn;
             SaveSettingsToFile();
         }
 

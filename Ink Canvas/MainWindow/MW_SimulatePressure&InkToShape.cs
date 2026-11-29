@@ -172,6 +172,47 @@ namespace Ink_Canvas
                                     break;
                                 }
                             }
+                            // 正六边形（苯环）：引擎判为 Hexagon 时拉正；手绘略抖/圆角的六边形常被引擎判成 Circle，
+                            // 这里用几何拟合兜底抢在「圆」之前处理。只拉「本来就接近正」的，不够正的保持原样
+                            //（若引擎判的是 Circle，则仍按原流程走圆识别）。
+                            if (Settings.InkToShape.IsInkToShapeHexagon && result != null && result.InkDrawingNode != null)
+                            {
+                                var hexName = result.InkDrawingNode.GetShapeName();
+                                bool isHexCandidate = hexName == "Hexagon" || hexName == "Circle";
+                                // 只处理单笔：多笔被引擎合并成一个 Hexagon 时（如带双键短线的凯库勒式），整体替换会吞掉其余笔迹
+                                if (isHexCandidate && result.InkDrawingNode.Strokes != null && result.InkDrawingNode.Strokes.Count == 1)
+                                {
+                                    var hexPoints = InkRecognizeHelper.TryFitRegularHexagon(
+                                        result.InkDrawingNode.Strokes[0], result.InkDrawingNode.HotPoints);
+                                    if (hexPoints != null)
+                                    {
+                                        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+                                        foreach (Point hp in hexPoints)
+                                        {
+                                            if (hp.X < minX) minX = hp.X;
+                                            if (hp.X > maxX) maxX = hp.X;
+                                            if (hp.Y < minY) minY = hp.Y;
+                                            if (hp.Y > maxY) maxY = hp.Y;
+                                        }
+                                        // 太小的不转（与圆一致，避免把书写中的小符号改掉）
+                                        if (Math.Max(maxX - minX, maxY - minY) >= 75)
+                                        {
+                                            var hexStroke = new Stroke(new StylusPointCollection(hexPoints))
+                                            {
+                                                DrawingAttributes = inkCanvas.DefaultDrawingAttributes.Clone()
+                                            };
+                                            SetNewBackupOfStroke();
+                                            _currentCommitType = CommitReason.ShapeRecognition;
+                                            inkCanvas.Strokes.Remove(result.InkDrawingNode.Strokes);
+                                            inkCanvas.Strokes.Add(hexStroke);
+                                            _currentCommitType = CommitReason.UserInput;
+                                            GridInkCanvasSelectionCover.Visibility = Visibility.Collapsed;
+                                            newStrokes = new StrokeCollection();
+                                            return;
+                                        }
+                                    }
+                                }
+                            }
                             // 修正：防止result为null或InkDrawingNode为null时抛出异常
                             if (result != null && result.InkDrawingNode != null && result.InkDrawingNode.GetShapeName() == "Circle" && Settings.InkToShape.IsInkToShapeCircle)
                             {

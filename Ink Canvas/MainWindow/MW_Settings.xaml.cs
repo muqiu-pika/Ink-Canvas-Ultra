@@ -615,6 +615,11 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchEnableCircleRecognition_Toggled), sender, e);
         }
 
+        private void ToggleSwitchEnableHexagonRecognition_Toggled(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(ToggleSwitchEnableHexagonRecognition_Toggled), sender, e);
+        }
+
         private void ToggleSwitchEnableTwoFingerGestureInPresentationMode_Toggled(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(ToggleSwitchEnableTwoFingerGestureInPresentationMode_Toggled), sender, e);
