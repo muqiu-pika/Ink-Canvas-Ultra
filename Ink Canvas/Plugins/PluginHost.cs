@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Ink;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Ink_Canvas.Helpers;
@@ -373,6 +374,18 @@ namespace Ink_Canvas.Plugins
         public void CommitElementInsertHistory(UIElement element)
         {
             try { _opts.CommitElementInsertHistory?.Invoke(element); } catch { }
+        }
+
+        public bool ReplaceStrokes(StrokeCollection toRemove, StrokeCollection toAdd)
+        {
+            try
+            {
+                var fn = _opts.ReplaceStrokes;
+                if (fn == null) return false;
+                return fn(toRemove, toAdd);
+            }
+            catch { }
+            return false;
         }
 
         public string AutoSavedStrokesLocation
@@ -1511,6 +1524,7 @@ namespace Ink_Canvas.Plugins
         public Func<InkCanvas> GetInkCanvas { get; set; }
         public Func<IReadOnlyList<UIElement>> GetSelectedElements { get; set; }
         public Action<UIElement> CommitElementInsertHistory { get; set; }
+        public Func<StrokeCollection, StrokeCollection, bool> ReplaceStrokes { get; set; }
         public Func<string> GetAutoSavedStrokesLocation { get; set; }
         public Func<int> GetPhotoClarityDpi { get; set; }
         public Action<BitmapImage, string> AddCapturedPhoto { get; set; }

@@ -46,6 +46,13 @@ namespace Ink_Canvas.Plugins
         /// <summary>提交一次元素插入历史，供主程序撤销栈记录</summary>
         void CommitElementInsertHistory(UIElement element);
 
+        /// <summary>
+        /// 把画布上的若干笔迹替换为新的笔迹集合（作为一次「形状识别」记录进入撤销栈）。
+        /// 典型用途：插件把用户手绘的歪斜轮廓规整化后回写，使后续生成的图形与画布上的轮廓重合。
+        /// 宿主版本过低时该方法不存在，插件应回退为「不替换、仅按识别结果绘制」。
+        /// </summary>
+        bool ReplaceStrokes(System.Windows.Ink.StrokeCollection toRemove, System.Windows.Ink.StrokeCollection toAdd);
+
         /// <summary>主程序存放媒体依赖文件的目录（Settings.Automation.AutoSavedStrokesLocation）</summary>
         string AutoSavedStrokesLocation { get; }
 

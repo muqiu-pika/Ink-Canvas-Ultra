@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Ink;
 using System.Windows.Media;
 
 namespace Ink_Canvas
@@ -28,6 +29,53 @@ namespace Ink_Canvas
     /// </summary>
     public partial class MainWindow
     {
+        /// <summary>
+        /// 供插件把画布上的笔迹替换为规整化后的集合（一次「形状识别」记入撤销栈）。
+        /// 仅在指定笔迹确实在画布上时才执行，且新旧集合至少有一方非空；
+        /// 期间把提交原因置为 ShapeRecognition，使 TimeMachine 记录成 ReplaceStroke 而不是两条独立记录。
+        /// </summary>
+        public bool ReplaceStrokesFromPlugin(StrokeCollection toRemove, StrokeCollection toAdd)
+        {
+            try
+            {
+                if (inkCanvas == null) return false;
+                if ((toRemove == null || toRemove.Count == 0) && (toAdd == null || toAdd.Count == 0)) return false;
+
+                var present = new StrokeCollection();
+                if (toRemove != null)
+                {
+                    foreach (var stroke in toRemove)
+                    {
+                        if (stroke != null && inkCanvas.Strokes.Contains(stroke)) present.Add(stroke);
+                    }
+                }
+
+                SetNewBackupOfStroke();
+                _currentCommitType = CommitReason.ShapeRecognition;
+                try
+                {
+                    foreach (var stroke in present) inkCanvas.Strokes.Remove(stroke);
+                    if (toAdd != null)
+                    {
+                        foreach (var stroke in toAdd)
+                        {
+                            if (stroke != null && !inkCanvas.Strokes.Contains(stroke)) inkCanvas.Strokes.Add(stroke);
+                        }
+                    }
+                }
+                finally
+                {
+                    _currentCommitType = CommitReason.UserInput;
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile("插件替换笔迹失败: " + ex.Message, LogHelper.LogType.Warning);
+                return false;
+            }
+        }
+
         private sealed class PluginShapeToolEntry
         {
             public string Id;
@@ -528,15 +576,18 @@ namespace Ink_Canvas
             if (baseWidth <= 0 || currentWidth <= 0) return;
 
             // 网格化后所有图标统一 26×26，内容自然尺寸就是基准（Viewbox 缩放恒为 1，图标保持 26px）：
-            // 槽宽直接跟随最宽行、边框宽 = 槽宽 + 右留白——安装插件变宽、卸载收窄，窗口右侧始终贴合内容。
-            // 右留白 17 = 边框 1px + 与行首 16px 左缩进对称的右留白；标题栏横贯整个窗口宽度，不受影响。
-            double deltaWidth = currentWidth - baseline.ViewboxWidth; // 有符号：正=左缘向左扩展，负=左缘向右收
-
+            // 槽宽直接跟随最宽行——安装插件变宽、卸载收窄。
             double newViewboxWidth = currentWidth;
-            double newBorderWidth = currentWidth + 17;
-
             if (Math.Abs(viewbox.Width - newViewboxWidth) > 0.01) viewbox.Width = newViewboxWidth;
+
+            // 面板总宽 = 图标槽 + 右侧「默认图形 / 我的图库」竖排标签列（Grid.Column=1，Auto）+ 边框。
+            // 原先硬编码「槽宽 + 17」，比「槽宽 + 标签列」窄：Grid 会先给 Auto 标签列留位、再分给
+            // * 列，图标槽因此被挤窄十几像素，最右一列图标溢出到标签下方被压住——这正是不装插件
+            // 也会出现的「右侧被遮挡」。改为实测标签列宽度后相加，面板宽度始终贴合内容。
+            double newBorderWidth = MeasureShapePanelNeededWidth(host, currentWidth);
             if (Math.Abs(border.Width - newBorderWidth) > 0.01) border.Width = newBorderWidth;
+
+            double deltaWidth = newBorderWidth - baseline.BorderWidth; // 有符号：正=左缘向左扩展，负=左缘向右收
 
             // 宽度补偿沿左缘伸缩：面板右缘保持原位、左缘随内容宽度移动。
             // 面板左缘原本就位于工具栏锚点左侧（-200），向右收不影响锚点附近布局。
@@ -554,6 +605,76 @@ namespace Ink_Canvas
 
             // 内容（含 MaxHeight 变化）重新核算面板高度与底边
             UpdateShapePanelAutoHeight(isBoard);
+        }
+
+        /// <summary>
+        /// 计算面板 Border 需要的总宽度。
+        /// 面板内部结构是「Grid[ * : 图标槽(Viewbox) | Auto : 竖排标签列 ]」——Grid 会先满足 Auto 列，
+        /// 再把剩余宽度给 * 列，所以只要 Border 宽度小于「槽宽 + 标签列宽」，图标槽就会被挤窄，
+        /// 最右一列图标溢出到标签列下方被遮住（未装插件时同样发生）。
+        /// 这里直接量右侧标签列的真实占宽（含它自己的 Margin），与图标槽宽、边框相加。
+        /// </summary>
+        private double MeasureShapePanelNeededWidth(FrameworkElement host, double contentWidth)
+        {
+            double labelColumn = 0;
+            double borderThickness = 0;
+            try
+            {
+                borderThickness = GetShapePanelBorderThickness(host);
+
+                var viewbox = FindXamlPart(host, "ShapePageShapes") as Viewbox;
+                var grid = FindShapeTabsGrid(viewbox);
+                if (grid != null)
+                {
+                    foreach (UIElement child in grid.Children)
+                    {
+                        if (!(child is FrameworkElement fe)) continue;
+                        if (Grid.GetColumn(fe) != 1) continue;
+
+                        fe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        labelColumn = Math.Max(labelColumn, fe.DesiredSize.Width +
+                            fe.Margin.Left + fe.Margin.Right);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile("测量图形面板标签列失败: " + ex.Message, LogHelper.LogType.Warning);
+            }
+
+            // 标签列兜底：竖排「默认图形 / 我的图库」两块标签实测约 38~42px，量不到时给 42，
+            // 宁可略宽也不要压住最右一列图标。
+            if (labelColumn <= 0) labelColumn = 42;
+
+            return contentWidth + labelColumn + borderThickness;
+        }
+
+        /// <summary>从图标槽 Viewbox 向上找到「* : 图标区 | Auto : 竖排标签」那个 Grid。</summary>
+        private static Grid FindShapeTabsGrid(Viewbox viewbox)
+        {
+            if (viewbox == null) return null;
+            DependencyObject current = viewbox;
+            for (int depth = 0; depth < 6 && current != null; depth++)
+            {
+                current = VisualTreeHelper.GetParent(current);
+                if (current is Grid grid && grid.ColumnDefinitions.Count >= 2)
+                {
+                    foreach (UIElement child in grid.Children)
+                    {
+                        if (child is FrameworkElement fe && Grid.GetColumn(fe) == 1) return grid;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private double GetShapePanelBorderThickness(FrameworkElement host)
+        {
+            Border border = host == MWFloatBarHost
+                ? BorderDrawShape as Border
+                : BoardBorderDrawShape as Border;
+            if (border == null) return 0;
+            return border.BorderThickness.Left + border.BorderThickness.Right;
         }
 
         private sealed class RemovedShapeToolItem

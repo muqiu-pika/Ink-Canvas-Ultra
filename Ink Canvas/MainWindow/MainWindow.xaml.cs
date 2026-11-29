@@ -185,6 +185,7 @@ namespace Ink_Canvas
                         return list;
                     },
                     CommitElementInsertHistory = el => timeMachine.CommitElementInsertHistory(el),
+                    ReplaceStrokes = ReplaceStrokesFromPlugin,
                     GetAutoSavedStrokesLocation = () => Settings.Automation.AutoSavedStrokesLocation,
                     GetPhotoClarityDpi = () => Settings.Automation.PhotoClarityDpi,
                     AddCapturedPhoto = (image, filePath) => Dispatcher.Invoke(() => AddCapturedPhotoInternal(image, filePath)),
