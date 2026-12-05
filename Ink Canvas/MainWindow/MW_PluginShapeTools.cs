@@ -52,6 +52,10 @@ namespace Ink_Canvas
 
                 SetNewBackupOfStroke();
                 _currentCommitType = CommitReason.ShapeRecognition;
+                // 插件提交期间豁免"抑制期残留墨迹"兜底：图形是本路径写入的，
+                // 不豁免会被兜底钩子当成残留立即移除（表现为"完成即整体消失"）。
+                bool prevBypass = PluginCommitBypassGuard;
+                PluginCommitBypassGuard = true;
                 try
                 {
                     foreach (var stroke in present) inkCanvas.Strokes.Remove(stroke);
@@ -65,6 +69,7 @@ namespace Ink_Canvas
                 }
                 finally
                 {
+                    PluginCommitBypassGuard = prevBypass;
                     _currentCommitType = CommitReason.UserInput;
                 }
                 return true;

@@ -59,6 +59,22 @@ namespace Ink_Canvas
             {
                 inkCanvas.Opacity = 1;
 
+                // 插件自绘图形期间：任何漏网提交的笔迹都不得留在画布上。
+                // 这是最后一道闸门——触摸拖动残留墨迹的兜底（预览层/原生收集/同步提交
+                // 三条路径都已在前置环节拦截，这里再剥一次确保绝不残留）。
+                // 例外：插件正式写入图形（PluginCommitBypassGuard）也走这条事件——
+                // 不豁免会把刚完成的多边形/立体图形当场剥掉（完成即整体消失）。
+                if (PluginInkPreviewSuppressed && !PluginCommitBypassGuard)
+                {
+                    try
+                    {
+                        if (e?.Stroke != null && inkCanvas.Strokes.Contains(e.Stroke))
+                            inkCanvas.Strokes.Remove(e.Stroke);
+                    }
+                    catch { }
+                    return;
+                }
+
                 // 顿笔拉直：会话已触发但原生笔画仍被收集提交时（时序边缘），在此把原始笔画替换为直线
                 try
                 {
