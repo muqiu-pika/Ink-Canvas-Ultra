@@ -48,6 +48,9 @@ namespace Ink_Canvas
         {
             try
             {
+                // 插件自绘图形（多边形/立体图形等）期间：输入归插件所有，
+                // 宿主不得切橡皮/切墨迹/改写 EditingMode（否则吞掉的闭合点击会在宿主侧变成幽灵墨迹或模式跳变）
+                if (PluginInkPreviewSuppressed) return;
                 UpdateInputActivityTimestamp();
                 if (inkCanvas.EditingMode == InkCanvasEditingMode.EraseByPoint
                     || inkCanvas.EditingMode == InkCanvasEditingMode.EraseByStroke
@@ -113,6 +116,7 @@ namespace Ink_Canvas
                 // 在抬笔时被提交成画笔墨迹（快速操作切换工具时尤其容易复现）。
                 bool isInkPreview = !isLaserPointerEnabled
                     && !forceEraser
+                    && !PluginInkPreviewSuppressed
                     && drawingShapeMode == 0
                     && inkCanvas.EditingMode != InkCanvasEditingMode.EraseByPoint
                     && inkCanvas.EditingMode != InkCanvasEditingMode.EraseByStroke
@@ -175,6 +179,7 @@ namespace Ink_Canvas
                 if (isLaserPointerEnabled) return;       // 激光态必须保持 None（否则激光轨迹外会同时落笔迹）
                 if (forceEraser) return;                 // 用户主动选了橡皮擦工具
                 if (drawingShapeMode != 0) return;       // 图形绘制由专用逻辑接管
+                if (PluginInkPreviewSuppressed) return;  // 插件自绘图形期间：保持 None，不恢复成 Ink
                 if (inkCanvas.EditingMode != InkCanvasEditingMode.None) return;
                 if (dec != null && dec.Count > 0) return;                       // 触摸/手势进行中
                 if (TouchDownPointsList != null && TouchDownPointsList.Count > 0) return;
@@ -193,6 +198,11 @@ namespace Ink_Canvas
             try
             {
                 MarkPenContact();
+                // 插件自绘图形期间：不提交任何墨迹（预览层与兜底路径都不得写入画布）
+                if (PluginInkPreviewSuppressed)
+                {
+                    return;
+                }
                 if (!ShouldHandleStylusPreview(stylusDeviceId))
                 {
                     return;
@@ -401,6 +411,14 @@ namespace Ink_Canvas
         {
             try
             {
+                // 插件自绘图形期间：输入归插件所有，预览层不再追加任何点。
+                // 若 StylusDown 早于插件进入绘制状态（先落笔、后点工具等时序），
+                // 这里会把残留的预览笔迹一并丢弃，避免拖动时"批注出一段墨迹"。
+                if (PluginInkPreviewSuppressed)
+                {
+                    try { CleanupTrackedStylus(e?.StylusDevice?.Id ?? -1); } catch { }
+                    return;
+                }
                 int stylusDeviceId = e.StylusDevice.Id;
                 if (!ShouldHandleStylusPreview(stylusDeviceId)) return;
                 if (GetTouchDownPointsList(stylusDeviceId) != InkCanvasEditingMode.None) return;
@@ -514,6 +532,101 @@ namespace Ink_Canvas
         private Dictionary<int, StrokeVisual> StrokeVisualList { get; } = new Dictionary<int, StrokeVisual>();
         private Dictionary<int, VisualCanvas> VisualCanvasList { get; } = new Dictionary<int, VisualCanvas>();
         private Dictionary<int, bool> StylusPreviewModeByDeviceId { get; } = new Dictionary<int, bool>();
+
+        /// <summary>
+        /// 插件自绘图形（多边形/立体图形等）期间为 true：主程序不收集触摸/笔的墨迹预览层，
+        /// 避免拖动取点时既显示插件图形又提交一条真墨迹。由 IPluginHost.SetInkPreviewSuppressed 设置。
+        /// </summary>
+        internal volatile bool PluginInkPreviewSuppressed;
+
+        /// <summary>宿主画布是否处于"插件自绘图形"接管状态。</summary>
+        internal bool IsPluginInkPreviewSuppressed => PluginInkPreviewSuppressed;
+
+        /// <summary>
+        /// 切换「插件接管输入」状态。进入接管（true）时做一次彻底清理，堵住
+        /// 「先落笔、后点工具」的时序缝隙——那时触摸设备已被登记为"可提交墨迹"，
+        /// 只靠后续事件的抑制标记拦不住已经排队/正在进行的提交，表现为拖动后残留一段墨迹。
+        /// </summary>
+        internal void SetPluginInkSuppression(bool suppressed)
+        {
+            PluginInkPreviewSuppressed = suppressed;
+
+            if (!suppressed)
+            {
+                // 解除接管：摘掉最后防线钩子
+                try
+                {
+                    if (_pluginSuppressGuardHooked)
+                    {
+                        inkCanvas.Strokes.StrokesChanged -= OnStrokesChangedWhileSuppressed;
+                        _pluginSuppressGuardHooked = false;
+                    }
+                }
+                catch { }
+                return;
+            }
+
+            try
+            {
+                // ① 丢弃所有进行中的预览笔迹：连带移除预览容器，抬指时不会被交接成真笔迹
+                foreach (int id in new List<int>(StrokeVisualList.Keys))
+                {
+                    try { CleanupTrackedStylus(id); } catch { }
+                }
+                StrokeVisualList.Clear();
+                VisualCanvasList.Clear();
+                TouchDownPointsList.Clear();
+                StylusPreviewModeByDeviceId.Clear();
+
+                // ② 多指手势状态复位：避免残留手势在收尾时把模式改回 Ink
+                dec.Clear();
+                twoFingerGestureType = TwoFingerGestureType.None;
+                translateAccum = new Vector(0, 0);
+                inkCanvas.Opacity = 1;
+
+                // ③ 画布立即进入不可书写状态：即使有事件漏到原生墨迹收集也写不进去
+                inkCanvas.EditingMode = InkCanvasEditingMode.None;
+
+                // ④ 最后防线：抑制期间任何新增笔迹（原生 InkCanvas 收集、预览交接、
+                //    拉直/识别回写等所有路径）都即时移除。
+                //    这是"触摸拖动残留墨迹"最彻底的兜底——不管上游哪条路漏了，画布上都不会留下笔迹。
+                if (!_pluginSuppressGuardHooked)
+                {
+                    inkCanvas.Strokes.StrokesChanged += OnStrokesChangedWhileSuppressed;
+                    _pluginSuppressGuardHooked = true;
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>抑制期内的墨迹兜底：新增的笔迹立即移除。</summary>
+        private bool _pluginSuppressGuardHooked;
+        private bool _removingSuppressedStrokes;
+
+        /// <summary>
+        /// 插件提交图形（ReplaceStrokes）期间为 true：兜底钩子豁免，
+        /// 否则会把插件刚写入的图形立刻当成"残留墨迹"移除（图形完成即消失）。
+        /// </summary>
+        internal volatile bool PluginCommitBypassGuard;
+
+        private void OnStrokesChangedWhileSuppressed(object sender, StrokeCollectionChangedEventArgs e)
+        {
+            if (!PluginInkPreviewSuppressed) return;
+            if (PluginCommitBypassGuard) return;
+            if (_removingSuppressedStrokes) return;
+            if (e == null || e.Added == null || e.Added.Count == 0) return;
+
+            try
+            {
+                _removingSuppressedStrokes = true;
+                foreach (Stroke s in new List<Stroke>(e.Added))
+                {
+                    try { if (inkCanvas.Strokes.Contains(s)) inkCanvas.Strokes.Remove(s); } catch { }
+                }
+            }
+            catch { }
+            finally { _removingSuppressedStrokes = false; }
+        }
 
         #endregion
 
@@ -653,6 +766,9 @@ namespace Ink_Canvas
         {
             try
             {
+                // 插件自绘图形（多边形/立体图形等）期间：输入归插件所有，
+                // 宿主不得把画布切回 Ink/橡皮模式（避免吞掉的闭合点击在宿主侧产生幽灵墨迹）
+                if (PluginInkPreviewSuppressed) return;
                 UpdateInputActivityTimestamp();
                 if (!isHidingSubPanelsWhenInking)
                 {
@@ -768,7 +884,7 @@ namespace Ink_Canvas
             isFingerEraserModeActive = false;
             // 激光笔开启期间不能改回墨迹：否则画布会在激光态下重新收集笔迹，
             // 出现"激光轨迹消失后画布上残留笔迹"。激光关闭时 SetLaserPointerEnabled 会恢复原模式。
-            if (!forceEraser && !isLaserPointerEnabled)
+            if (!forceEraser && !isLaserPointerEnabled && !PluginInkPreviewSuppressed)
             {
                 inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
             }
@@ -815,7 +931,8 @@ namespace Ink_Canvas
             {
                 if (dec.Count > 1)
                 {
-                    if (inkCanvas.EditingMode == InkCanvasEditingMode.None)
+                    // 插件自绘图形期间不得恢复成可书写模式，否则会重新收集墨迹
+                    if (!PluginInkPreviewSuppressed && inkCanvas.EditingMode == InkCanvasEditingMode.None)
                     {
                         inkCanvas.EditingMode = lastInkCanvasEditingMode;
                     }
@@ -847,6 +964,8 @@ namespace Ink_Canvas
             if (e.Manipulators.Count() == 0)
             {
                 if (forceEraser) return;
+                // 插件自绘图形期间不得恢复成可书写模式（保持 None，由插件收尾时还原）
+                if (PluginInkPreviewSuppressed) return;
                 // 保持选择状态：当前处于选择模式时不强行切回笔
                 if (inkCanvas.EditingMode != InkCanvasEditingMode.Select)
                 {

@@ -168,7 +168,8 @@ namespace Ink_Canvas
 
                 RemoveInkStraightenPreview(session);
                 if (session.IsInputSuppressed && !isLaserPointerEnabled &&
-                    inkCanvas.EditingMode == InkCanvasEditingMode.None)
+                    inkCanvas.EditingMode == InkCanvasEditingMode.None &&
+                    !PluginInkPreviewSuppressed)
                 {
                     inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
                 }
@@ -180,6 +181,9 @@ namespace Ink_Canvas
         private void StartInkStraightenSession(int pointerId, Point startPoint)
         {
             if (!IsInkStraightenAvailable()) return;
+            // 插件自绘图形（多边形/立体图形）期间不启动拉直会话：
+            // 会话会在拖动中画出"预览直线"（看起来就是一段墨迹），提交的直线也会与插件图形叠加
+            if (PluginInkPreviewSuppressed) return;
             if (dec != null && dec.Count > 1) return;
 
             CleanupStaleInkStraightenSessions();
@@ -200,6 +204,14 @@ namespace Ink_Canvas
         private void UpdateInkStraightenSession(int pointerId, Point currentPoint)
         {
             if (!_inkStraightenSessions.TryGetValue(pointerId, out var session)) return;
+            // 插件自绘图形期间：作废残留会话（不画预览直线、不提交、不改编辑模式），
+            // 否则拖动中会出现"一段墨迹"
+            if (PluginInkPreviewSuppressed)
+            {
+                RemoveInkStraightenPreview(session);
+                _inkStraightenSessions.Remove(pointerId);
+                return;
+            }
             if (!session.IsTriggered && !IsInkStraightenAvailable()) return;
 
             DateTime now = DateTime.UtcNow;
@@ -329,6 +341,14 @@ namespace Ink_Canvas
         private void EndInkStraightenSession(int pointerId)
         {
             if (!_inkStraightenSessions.TryGetValue(pointerId, out var session)) return;
+
+            // 插件自绘图形期间：只清理，不提交直线、不把编辑模式改回 Ink
+            if (PluginInkPreviewSuppressed)
+            {
+                RemoveInkStraightenPreview(session);
+                _inkStraightenSessions.Remove(pointerId);
+                return;
+            }
 
             if (session.IsCommitted)
             {
@@ -477,6 +497,14 @@ namespace Ink_Canvas
                 || !session.IsTriggered
                 || session.IsCommitted)
             {
+                return false;
+            }
+
+            // 插件自绘图形期间：不提交直线、不把编辑模式改回 Ink（会话直接作废）
+            if (PluginInkPreviewSuppressed)
+            {
+                RemoveInkStraightenPreview(session);
+                _inkStraightenSessions.Remove(pointerId);
                 return false;
             }
 
