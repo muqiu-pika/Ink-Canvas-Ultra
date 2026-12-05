@@ -201,6 +201,25 @@ namespace Ink_Canvas
             DrawGridPaper();
         }
 
+        /// <summary>
+        /// 当前画布上是否真的显示了网格线（白板模式 + 网格开关开启）。
+        /// 供插件判断是否需要再画临时辅助网格：画布已有网格时不应重复叠加。
+        /// </summary>
+        internal bool IsGridPaperVisibleNow
+        {
+            get
+            {
+                try
+                {
+                    if (GridPaperCanvas == null) return false;
+                    return GridPaperCanvas.Visibility == Visibility.Visible
+                        && GridPaperCanvas.ActualWidth > 0
+                        && GridPaperCanvas.ActualHeight > 0;
+                }
+                catch { return false; }
+            }
+        }
+
         private void UpdateGridPaperVisibility()
         {
             if (GridPaperCanvas == null) return;

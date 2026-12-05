@@ -60,6 +60,21 @@ namespace Ink_Canvas
 
         #endregion Floating Bar Control
 
+        /// <summary>
+        /// 插件图形工具被点击、进入绘制状态时收起「图形」面板（浮动栏 + 白板栏）。
+        /// 用户已把面板「钉住」（ToggleSwitchDrawShapeBorderAutoHide 关闭）时不收起，
+        /// 尊重用户希望面板常驻的意图。
+        /// </summary>
+        internal void HideShapePanelIfNotPinnedInternal()
+        {
+            try
+            {
+                if (!ToggleSwitchDrawShapeBorderAutoHide.IsOn) return;
+                CollapseBorderDrawShape(true);
+            }
+            catch { }
+        }
+
         int drawingShapeMode = 0;
         bool isLongPressSelected = false;
 
@@ -1433,7 +1448,8 @@ namespace Ink_Canvas
                     // 手指擦除是一次性手势：手指全部抬起后恢复擦除前的工具，
                     // 否则画布会一直停留在橡皮擦模式，之后用笔书写也会变成擦除
                     EndFingerEraserModeIfNeeded();
-                    if (BtnPPTSlideShowEnd.Visibility == Visibility.Visible && inkCanvas.EditingMode == InkCanvasEditingMode.GestureOnly)
+                    if (BtnPPTSlideShowEnd.Visibility == Visibility.Visible && inkCanvas.EditingMode == InkCanvasEditingMode.GestureOnly
+                        && !PluginInkPreviewSuppressed)
                     {
                         inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
                         inkCanvas.Opacity = 1;
