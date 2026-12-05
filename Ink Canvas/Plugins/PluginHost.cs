@@ -376,6 +376,11 @@ namespace Ink_Canvas.Plugins
             try { _opts.CommitElementInsertHistory?.Invoke(element); } catch { }
         }
 
+        public void SetInkPreviewSuppressed(bool suppressed)
+        {
+            try { _opts.SetInkPreviewSuppressed?.Invoke(suppressed); } catch { }
+        }
+
         public bool ReplaceStrokes(StrokeCollection toRemove, StrokeCollection toAdd)
         {
             try
@@ -587,6 +592,11 @@ namespace Ink_Canvas.Plugins
             catch { }
         }
 
+        public void HideShapePanelIfNotPinned()
+        {
+            try { _opts.HideShapePanelIfNotPinned?.Invoke(); } catch { }
+        }
+
         public void RefreshShapeToolLayout()
         {
             try { _opts.RefreshShapeToolLayout?.Invoke(); } catch { }
@@ -725,6 +735,19 @@ namespace Ink_Canvas.Plugins
                 try
                 {
                     if (_opts.IsCanvasBackgroundCustomized != null) return _opts.IsCanvasBackgroundCustomized();
+                }
+                catch { }
+                return false;
+            }
+        }
+
+        public bool IsCanvasGridVisible
+        {
+            get
+            {
+                try
+                {
+                    if (_opts.IsCanvasGridVisible != null) return _opts.IsCanvasGridVisible();
                 }
                 catch { }
                 return false;
@@ -1525,6 +1548,7 @@ namespace Ink_Canvas.Plugins
         public Func<IReadOnlyList<UIElement>> GetSelectedElements { get; set; }
         public Action<UIElement> CommitElementInsertHistory { get; set; }
         public Func<StrokeCollection, StrokeCollection, bool> ReplaceStrokes { get; set; }
+        public Action<bool> SetInkPreviewSuppressed { get; set; }
         public Func<string> GetAutoSavedStrokesLocation { get; set; }
         public Func<int> GetPhotoClarityDpi { get; set; }
         public Action<BitmapImage, string> AddCapturedPhoto { get; set; }
@@ -1539,6 +1563,7 @@ namespace Ink_Canvas.Plugins
         // 「图形」面板通用扩展点（浮动栏 + 白板栏）
         public Action<string, int, Func<UIElement>> RegisterShapeTool { get; set; }
         public Action<string> UnregisterShapeTool { get; set; }
+        public Action HideShapePanelIfNotPinned { get; set; }
         public Action RefreshShapeToolLayout { get; set; }
         public Func<IReadOnlyList<ToolbarReorderGroup>> GetReorderableToolbarGroups { get; set; }
         public Func<string, IReadOnlyList<string>, bool> ApplyToolbarOrder { get; set; }
@@ -1572,6 +1597,7 @@ namespace Ink_Canvas.Plugins
         public Func<Color, string, string, Color?> PickColor { get; set; }
         public Func<Color> GetCanvasBackgroundColor { get; set; }
         public Func<bool> IsCanvasBackgroundCustomized { get; set; }
+        public Func<bool> IsCanvasGridVisible { get; set; }
         public Func<Color, bool> SetCanvasBackgroundColor { get; set; }
         public Action ResetCanvasBackgroundColor { get; set; }
     }

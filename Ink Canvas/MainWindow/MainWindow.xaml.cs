@@ -186,6 +186,7 @@ namespace Ink_Canvas
                     },
                     CommitElementInsertHistory = el => timeMachine.CommitElementInsertHistory(el),
                     ReplaceStrokes = ReplaceStrokesFromPlugin,
+                    SetInkPreviewSuppressed = suppressed => SetPluginInkSuppression(suppressed),
                     GetAutoSavedStrokesLocation = () => Settings.Automation.AutoSavedStrokesLocation,
                     GetPhotoClarityDpi = () => Settings.Automation.PhotoClarityDpi,
                     AddCapturedPhoto = (image, filePath) => Dispatcher.Invoke(() => AddCapturedPhotoInternal(image, filePath)),
@@ -233,6 +234,8 @@ namespace Ink_Canvas
                         Dispatcher.Invoke(() => RegisterPluginShapeTool(id, order, factory)),
                     UnregisterShapeTool = (id) =>
                         Dispatcher.Invoke(() => UnregisterPluginShapeTool(id)),
+                    HideShapePanelIfNotPinned = () =>
+                        Dispatcher.Invoke(() => HideShapePanelIfNotPinnedInternal()),
                     RefreshShapeToolLayout = () =>
                         Dispatcher.Invoke(() => RefreshShapePanelSizing()),
                     UnregisterSelectionControlBar = bar =>
@@ -362,6 +365,7 @@ namespace Ink_Canvas
                         () => ColorPickerWindow.Pick(initial, title, subtitle, this)),
                     GetCanvasBackgroundColor = () => Dispatcher.Invoke(() => CurrentCanvasBackground),
                     IsCanvasBackgroundCustomized = () => Dispatcher.Invoke(() => HasCustomCanvasBackground),
+                    IsCanvasGridVisible = () => Dispatcher.Invoke(() => IsGridPaperVisibleNow),
                     SetCanvasBackgroundColor = (color) =>
                     {
                         return Dispatcher.Invoke(() => SetCanvasBackgroundColorCore(color));
@@ -614,7 +618,8 @@ namespace Ink_Canvas
                 drawingAttributes.Height = 2.5;
                 drawingAttributes.Width = 2.5;
 
-                inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
+                if (!PluginInkPreviewSuppressed)
+                    inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
                 inkCanvas.Gesture += InkCanvas_Gesture;
             }
             catch { }
@@ -1472,7 +1477,10 @@ namespace Ink_Canvas
             {
                 // 激光笔开启期间 editingMode 必须是 None（否则激光轨迹之外会同时落笔迹），
                 // 输入设备恢复流程不能把它改回 Ink。
-                if (inkCanvas != null && !forceEraser && !isLaserPointerEnabled)
+                // 插件自绘图形（多边形/立体图形）期间同样不能改回 Ink：改回后触摸拖动
+                // 会直接落原生墨迹（表现为拖动中出现残留墨迹）。
+                if (inkCanvas != null && !forceEraser && !isLaserPointerEnabled
+                    && !PluginInkPreviewSuppressed)
                 {
                     inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
                 }
@@ -5563,7 +5571,8 @@ namespace Ink_Canvas
                 try
                 {
                     loadPenCanvas();
-                    inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
+                    if (!PluginInkPreviewSuppressed)
+                        inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
                     drawingShapeMode = 0;
                     forceEraser = false;
                     forcePointEraser = false;

@@ -53,6 +53,14 @@ namespace Ink_Canvas.Plugins
         /// </summary>
         bool ReplaceStrokes(System.Windows.Ink.StrokeCollection toRemove, System.Windows.Ink.StrokeCollection toAdd);
 
+        /// <summary>
+        /// 插件自绘图形期间调用：暂时抑制主程序的触摸/手写笔墨迹预览层，
+        /// 避免触摸拖动时既出现插件的图形预览、又在抬笔时提交一条真墨迹。
+        /// 传入 true 时会同时清理已登记的预览跟踪（丢弃进行中的残留预览笔迹）。
+        /// 绘制会话结束必须传 false 恢复。宿主版本过低时该方法不存在，插件应安全降级。
+        /// </summary>
+        void SetInkPreviewSuppressed(bool suppressed);
+
         /// <summary>主程序存放媒体依赖文件的目录（Settings.Automation.AutoSavedStrokesLocation）</summary>
         string AutoSavedStrokesLocation { get; }
 
@@ -141,6 +149,12 @@ namespace Ink_Canvas.Plugins
         void UnregisterShapeTool(string id);
 
         /// <summary>
+        /// 插件工具被点击、即将进入绘制状态时调用：收起「图形」面板，让出画布空间。
+        /// 用户已把面板「钉住」时不收起（尊重用户意图）。宿主版本过低时该方法不存在，插件应安全降级。
+        /// </summary>
+        void HideShapePanelIfNotPinned();
+
+        /// <summary>
         /// 插件在挂载后自行调整了工具在面板中的位置（如移到其他行）时，
         /// 触发宿主对「图形」面板宽/高补偿的重新计算，避免图标被等比压缩。
         /// 未移动过位置时无需调用。
@@ -223,6 +237,13 @@ namespace Ink_Canvas.Plugins
 
         /// <summary>画布底色是否已由插件自定义（false = 使用内置默认白）。</summary>
         bool IsCanvasBackgroundCustomized { get; }
+
+        /// <summary>
+        /// 画布上当前是否已经显示网格线（白板模式下开启任一网格纸：方格/横线/四线格）。
+        /// 插件自绘图形（多边形/立体图形）可据此决定是否还需要临时网格辅助线——
+        /// 画布本身已有网格时不应再叠加一层，否则双重网格会干扰取点。
+        /// </summary>
+        bool IsCanvasGridVisible { get; }
 
         /// <summary>
         /// 应用画布底色。会立即刷新背景层、网格线、界面主题与默认笔色；
