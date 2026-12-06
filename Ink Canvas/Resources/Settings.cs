@@ -237,23 +237,11 @@ namespace Ink_Canvas
         [JsonProperty("floatingBarPositionLockedY")]
         public double FloatingBarPositionLockedY { get; set; } = double.NaN;
 
-        [JsonProperty("isTransparentButtonBackground")]
-        public bool IsTransparentButtonBackground { get; set; } = true;
+        // 注：以下 6 个浮动栏按钮显隐字段（isTransparentButtonBackground / isShowExitButton /
+        // isShowEraserButton / isShowHideControlButton / isShowLRSwitchButton /
+        // isShowModeFingerToggleSwitch）已从项目初始就从未被任何代码读取或写入，
+        // 按钮显隐现由 toolbarreorder 插件的 toolbarconfig.json 管理。已移除这些死字段。
 
-        [JsonProperty("isShowExitButton")]
-        public bool IsShowExitButton { get; set; } = true;
-
-        [JsonProperty("isShowEraserButton")]
-        public bool IsShowEraserButton { get; set; } = true;
-
-        [JsonProperty("isShowHideControlButton")]
-        public bool IsShowHideControlButton { get; set; } = false;
-
-        [JsonProperty("isShowLRSwitchButton")]
-        public bool IsShowLRSwitchButton { get; set; } = false;
-
-        [JsonProperty("isShowModeFingerToggleSwitch")]
-        public bool IsShowModeFingerToggleSwitch { get; set; } = true;
         [JsonProperty("theme")]
         public int Theme { get; set; } = 0;
         
@@ -463,9 +451,9 @@ namespace Ink_Canvas
     }
 
     /// <summary>
-    /// 随机点名窗口的设置。
-    /// 注意：RandWindow 目前使用自己的字段（PeopleCount / isNotRepeatName），并未读写本类；
-    /// 类本身保留是为了不破坏既有 json 结构，等随机点名窗口接入配置后再实际使用。
+    /// 随机点名窗口的设置（预留）。
+    /// RandWindow 的人数来自 Names.txt 名单文件、"不重复"使用窗口自己的局部字段，
+    /// 二者都不读写本类。本类保留只是为了不破坏既有 json 结构，并非生效中的配置。
     /// </summary>
     public class RandSettings {
         [JsonProperty("peopleCount")]
