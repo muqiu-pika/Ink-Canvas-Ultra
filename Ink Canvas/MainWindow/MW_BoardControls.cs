@@ -15,6 +15,9 @@ namespace Ink_Canvas
 
         private void SaveStrokes(bool isBackupMain = false)
         {
+            // 保存/切页前必须把预览层的累计变换烘焙进真实几何，否则存下去的是旧坐标
+            EnsureCanvasTransformFlushed();
+
             int pageIndex = isBackupMain ? 0 : CurrentWhiteboardIndex;
 
             // 上次恢复时导入撤销栈的基线条目带 IsContentBaseline 标记，导出时剔除，
@@ -72,6 +75,9 @@ namespace Ink_Canvas
 
         private void ClearStrokes(bool isErasedByCode)
         {
+            // 清空前把预览层变换落定并归零，避免下一页继承上一页的累计矩阵
+            ResetCanvasPreviewToIdentity();
+
             _currentCommitType = CommitReason.ClearingCanvas;
             if (isErasedByCode) _currentCommitType = CommitReason.CodeInput;
             try { ResetTouchState(); } catch { }

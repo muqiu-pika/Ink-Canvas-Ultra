@@ -110,6 +110,9 @@ namespace Ink_Canvas
                 MarkPenContact();
 
                 bool isPreviewInput = ShouldHandleStylusInputAsPreview(e);
+                // 落笔前先把未落定的手势预览烘焙掉：预览期间笔迹暂时不在 inkCanvas.Strokes 里，
+                // 直接落笔会写到一个"缺了那一片笔迹"的画布上。
+                FlushGesturePreviewBeforeInput();
                 // 无论走哪个分支都必须登记本设备的预览状态：
                 // 否则上一笔（或被打断的一笔）残留在字典里的"墨迹预览"状态，
                 // 会让下一次落在橡皮擦/选择/图形等非笔工具上的触摸继续走预览层，
@@ -865,6 +868,9 @@ namespace Ink_Canvas
 
         private void ResetTouchState()
         {
+            // 整体重置前把未落定的手势预览烘焙掉，避免累计矩阵丢掉或残留到下一页
+            try { EnsureCanvasTransformFlushed(); } catch { }
+
             dec.Clear();
             foreach (var visualCanvas in VisualCanvasList.Values.ToList())
             {
@@ -920,6 +926,8 @@ namespace Ink_Canvas
                         lastInkCanvasEditingMode = inkCanvas.EditingMode;
                         inkCanvas.EditingMode = InkCanvasEditingMode.None;
                     }
+                    // 第二根手指落下、确认要开始整页手势：进入预览态（此后每帧只改一个矩阵）
+                    BeginCanvasPreviewGesture();
                 }
             }
             catch (Exception ex)
@@ -964,6 +972,9 @@ namespace Ink_Canvas
 
         private void Main_Grid_ManipulationCompleted(object sender, ManipulationCompletedEventArgs e)
         {
+            // 双指手势结束：预览层保留在渲染层，稍后空闲时再烘焙进几何（避免松手瞬间卡一下）
+            EndCanvasPreviewGesture();
+
             if (e.Manipulators.Count() == 0)
             {
                 if (forceEraser) return;
@@ -1098,39 +1109,19 @@ namespace Ink_Canvas
                         twoFingerGestureType = TwoFingerGestureType.Translate;
                     }
                 }
-                List<UIElement> elements = InkCanvasElementsHelper.GetAllElements(inkCanvas);
                 if (twoFingerGestureType == TwoFingerGestureType.Scale)
                 {
                     if (Settings.Gesture.IsEnableTwoFingerZoom)
                     {
-                m.ScaleAt(scale.X, scale.Y, center.X, center.Y);
-                foreach (UIElement element in elements)
-                {
-                    // 为每个元素创建独立矩阵，将画布坐标系的缩放中心转换为元素本地坐标
-                    double left = InkCanvas.GetLeft(element);
-                    double top = InkCanvas.GetTop(element);
-                    if (double.IsNaN(left)) left = 0;
-                    if (double.IsNaN(top)) top = 0;
-                    Matrix elementMatrix = new Matrix();
-                    elementMatrix.ScaleAt(scale.X, scale.Y, center.X - left, center.Y - top);
-                    ApplyElementMatrixTransform(element, elementMatrix);
-                }
-                
-                foreach (Stroke stroke in inkCanvas.Strokes)
-                {
-                    stroke.Transform(m, false);
-                    try
-                    {
-                        // 使用平滑的缩放因子，避免笔迹宽度突变
+                        m.ScaleAt(scale.X, scale.Y, center.X, center.Y);
+                        // 只累积一个矩阵：笔迹、元素都由 inkCanvas.RenderTransform 一起带走。
+                        // 旧实现在这里对全量笔迹 + 全量元素逐帧做几何变换，3000 笔实测约 1.9s/帧。
+                        AccumulateCanvasPreview(m);
+                        // 笔宽补偿改成累计，在松手烘焙时一次性写回（旧实现每帧乘一次，同样极贵）
                         double scaleFactor = Math.Max(scale.X, scale.Y);
-                        // 限制缩放因子的变化范围，避免快速缩放时的抖动
-                        double maxScaleChange = 0.1; // 每次缩放最大变化10%
+                        const double maxScaleChange = 0.1;
                         scaleFactor = Math.Max(1 - maxScaleChange, Math.Min(scaleFactor, 1 + maxScaleChange));
-                        stroke.DrawingAttributes.Width *= scaleFactor;
-                        stroke.DrawingAttributes.Height *= scaleFactor;
-                    }
-                    catch { }
-                }
+                        AccumulateCanvasPreviewWidthScale(scaleFactor);
                     }
                 }
                 else if (twoFingerGestureType == TwoFingerGestureType.Rotate)
@@ -1138,21 +1129,7 @@ namespace Ink_Canvas
                     if (Settings.Gesture.IsEnableTwoFingerRotation)
                     {
                         m.RotateAt(rotate, center.X, center.Y);
-                        foreach (UIElement element in elements)
-                        {
-                            // 为每个元素创建独立矩阵，将画布坐标系的旋转中心转换为元素本地坐标
-                            double left = InkCanvas.GetLeft(element);
-                            double top = InkCanvas.GetTop(element);
-                            if (double.IsNaN(left)) left = 0;
-                            if (double.IsNaN(top)) top = 0;
-                            Matrix elementMatrix = new Matrix();
-                            elementMatrix.RotateAt(rotate, center.X - left, center.Y - top);
-                            ApplyElementMatrixTransform(element, elementMatrix);
-                        }
-                        foreach (Stroke stroke in inkCanvas.Strokes)
-                        {
-                            stroke.Transform(m, false);
-                        }
+                        AccumulateCanvasPreview(m);
                     }
                 }
                 else if (twoFingerGestureType == TwoFingerGestureType.Translate)
@@ -1164,14 +1141,7 @@ namespace Ink_Canvas
                         if (length >= translateApplyThreshold)
                         {
                             m.Translate(translateAccum.X, translateAccum.Y);
-                            foreach (UIElement element in elements)
-                            {
-                                ApplyElementMatrixTransform(element, m);
-                            }
-                            foreach (Stroke stroke in inkCanvas.Strokes)
-                            {
-                                stroke.Transform(m, false);
-                            }
+                            AccumulateCanvasPreview(m);
                             translateAccum = new Vector(0, 0);
                         }
                     }

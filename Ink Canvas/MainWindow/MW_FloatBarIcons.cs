@@ -2097,6 +2097,8 @@ namespace Ink_Canvas
 
         private void BtnUndo_Click(object sender, RoutedEventArgs e)
         {
+            // 撤销栈里存的是真实几何，先把预览层落定再回放，否则会撤到错位坐标
+            EnsureCanvasTransformFlushed();
             if (inkCanvas.GetSelectedStrokes().Count != 0)
             {
                 GridInkCanvasSelectionCover.Visibility = Visibility.Collapsed;
@@ -2108,6 +2110,7 @@ namespace Ink_Canvas
 
         private void BtnRedo_Click(object sender, RoutedEventArgs e)
         {
+            EnsureCanvasTransformFlushed();
             if (inkCanvas.GetSelectedStrokes().Count != 0)
             {
                 GridInkCanvasSelectionCover.Visibility = Visibility.Collapsed;

@@ -194,16 +194,23 @@ namespace Ink_Canvas
         }
 
         private Dictionary<Stroke, Tuple<DrawingAttributes, DrawingAttributes>> DrawingAttributesHistory = new Dictionary<Stroke, Tuple<DrawingAttributes, DrawingAttributes>>();
-        private Dictionary<Guid, List<Stroke>> DrawingAttributesHistoryFlag = new Dictionary<Guid, List<Stroke>>()
+        private Dictionary<Guid, HashSet<Stroke>> DrawingAttributesHistoryFlag = new Dictionary<Guid, HashSet<Stroke>>()
         {
-            { DrawingAttributeIds.Color, new List<Stroke>() },
-            { DrawingAttributeIds.DrawingFlags, new List<Stroke>() },
-            { DrawingAttributeIds.IsHighlighter, new List<Stroke>() },
-            { DrawingAttributeIds.StylusHeight, new List<Stroke>() },
-            { DrawingAttributeIds.StylusTip, new List<Stroke>() },
-            { DrawingAttributeIds.StylusTipTransform, new List<Stroke>() },
-            { DrawingAttributeIds.StylusWidth, new List<Stroke>() }
+            { DrawingAttributeIds.Color, new HashSet<Stroke>() },
+            { DrawingAttributeIds.DrawingFlags, new HashSet<Stroke>() },
+            { DrawingAttributeIds.IsHighlighter, new HashSet<Stroke>() },
+            { DrawingAttributeIds.StylusHeight, new HashSet<Stroke>() },
+            { DrawingAttributeIds.StylusTip, new HashSet<Stroke>() },
+            { DrawingAttributeIds.StylusTipTransform, new HashSet<Stroke>() },
+            { DrawingAttributeIds.StylusWidth, new HashSet<Stroke>() }
         };
+
+        /// <summary>
+        /// 手势烘焙期间抑制逐笔的属性记账，由调用方一次性补齐。
+        /// 旧实现每笔每帧触发 2 次 DrawingAttributesChanged，每次都做
+        /// DrawingAttributes.Clone() + 对已登记笔迹的线性 Contains，合计 O(n²)/帧。
+        /// </summary>
+        private bool _suppressAttributeBookkeeping;
         private TimeMachine timeMachine = new TimeMachine();
 
         public UIElement GetElementByTimestamp(InkCanvas inkCanvas, string timestamp)
@@ -561,9 +568,12 @@ namespace Ink_Canvas
         {
             if (!(sender is Stroke key)) return;
             if (e == null) return;
+            // 手势烘焙期间由调用方整体补记账（见 MW_GestureTransform.CommitCanvasGestureHistory），
+            // 这里逐笔处理会对 N 笔各做一次 Clone + 线性 Contains，白付 O(n²)。
+            if (_suppressAttributeBookkeeping) return;
             if (!DrawingAttributesHistoryFlag.TryGetValue(e.PropertyGuid, out var flags))
             {
-                flags = new List<Stroke>();
+                flags = new HashSet<Stroke>();
                 DrawingAttributesHistoryFlag[e.PropertyGuid] = flags;
             }
             var currentValue = key.DrawingAttributes.Clone();
@@ -620,6 +630,13 @@ namespace Ink_Canvas
         private void Stroke_StylusPointsChanged(object sender, EventArgs e)
         {
             if (!(sender is Stroke stroke)) return;
+
+            // 手势预览（整页 RenderTransform / 选择抬升）期间不记账：
+            // 这段时期笔迹几何由预览层承载，真实点集没有变化，
+            // 而旧逻辑会在这里对每一笔做一次 StylusPoints.Clone()，
+            // 叠加下面 GetSelectedStrokes() 的全量扫描，在笔多时是 O(n²)。
+            if (_canvasPreviewGestureActive || _selectionPreviewActive) return;
+
             if (!StrokeInitialHistory.TryGetValue(stroke, out var initial))
             {
                 initial = stroke.StylusPoints?.Clone() ?? new StylusPointCollection();

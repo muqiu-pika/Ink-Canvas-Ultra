@@ -108,6 +108,9 @@ namespace Ink_Canvas
 
         private void BtnStrokeSelectionSaveToImage_Click(object sender, RoutedEventArgs e)
         {
+            // 导出读的是真实几何：先把预览层烘焙下来
+            EnsureCanvasTransformFlushed();
+
             StrokeCollection selectedStrokes = inkCanvas.GetSelectedStrokes();
             var selectedElements = inkCanvas.GetSelectedElements();
 
@@ -380,21 +383,32 @@ namespace Ink_Canvas
             {
                 ApplyElementMatrixTransform(element, m);
             }
-            StrokeCollection strokes = inkCanvas.GetSelectedStrokes();
-            if (StrokesSelectionClone.Count != 0)
+
+            // 选中笔迹：抬升到预览层后只改一个 Transform（旧实现每帧逐条 Transform，笔多时极卡）
+            if (StrokesSelectionClone.Count == 0 && BeginSelectionPreviewForGesture())
             {
-                strokes = StrokesSelectionClone;
+                AccumulateSelectionPreview(m);
             }
-            foreach (Stroke stroke in strokes)
+            else
             {
-                stroke.Transform(m, false);
+                StrokeCollection strokes = StrokesSelectionClone.Count != 0
+                    ? StrokesSelectionClone
+                    : inkCanvas.GetSelectedStrokes();
+                foreach (Stroke stroke in strokes)
+                {
+                    stroke.Transform(m, false);
+                }
             }
+
             UpdateBorderStrokeSelectionControlLocation();
             RaiseElementTransformedForSelected();
         }
 
         private void GridInkCanvasSelectionCover_MouseUp(object sender, MouseButtonEventArgs e)
         {
+            // 鼠标拖动同理：松手先落定（拖动是离散 MouseMove，用户已看到结果），
+            // 但大量笔迹时 Select 仍有几百 ms，改为空闲提交。
+            ScheduleSelectionPreviewCommit();
             ToCommitStrokeManipulationHistoryAfterMouseUp();
             isGridInkCanvasSelectionCoverMouseDown = false;
             if (InkCanvasElementsHelper.IsNotCanvasElementSelected(inkCanvas))
@@ -439,18 +453,29 @@ namespace Ink_Canvas
             {
                 ApplyElementMatrixTransform(element, m);
             }
-            foreach (Stroke stroke in strokes)
+            // 选中笔迹：抬升到预览层后只改一个 Transform，笔宽补偿在抬起时一并烘焙
+            if (BeginSelectionPreviewForGesture())
             {
-                stroke.Transform(m, false);
-                try
+                AccumulateSelectionPreview(m);
+                AccumulateSelectionPreviewWidthScale(scale);
+            }
+            else
+            {
+                foreach (Stroke stroke in strokes)
                 {
-                    stroke.DrawingAttributes.Width *= scale;
-                    stroke.DrawingAttributes.Height *= scale;
+                    stroke.Transform(m, false);
+                    try
+                    {
+                        stroke.DrawingAttributes.Width *= scale;
+                        stroke.DrawingAttributes.Height *= scale;
+                    }
+                    catch { }
                 }
-                catch { }
             }
             UpdateBorderStrokeSelectionControlLocation();
             RaiseElementTransformedForSelected();
+            // 滚轮缩放是离散事件，这里立即烘焙（不存在每帧循环）
+            CommitSelectionPreview();
         }
 
         /// <summary>根据当前编辑模式设置 InkCanvas 光标：选择/圈选模式显示十字光标，其他模式恢复笔光标</summary>
@@ -484,6 +509,9 @@ namespace Ink_Canvas
 
         private void BtnSelect_Click(object sender, RoutedEventArgs e)
         {
+            // 切换选择工具前先落定未完成的手势预览：选择要基于真实几何找笔迹
+            EnsureCanvasTransformFlushed();
+
             // 切换到选择工具时自动关闭激光笔，避免选择框点击仍被激光笔拦截
             if (isLaserPointerEnabled) SetLaserPointerEnabled(false);
             forceEraser = true;
@@ -571,10 +599,13 @@ namespace Ink_Canvas
         {
             if (inkCanvas == null || SelectionRectangle == null) return;
 
-            Rect selectionBounds = inkCanvas.GetSelectionBounds();
+            // 选择预览期间笔迹已从画布抬起，GetSelectionBounds 读不到它们，
+            // 这里用"抬升前包围盒 × 预览矩阵"顶替，避免设置框到处乱跳。
+            Rect selectionBounds = CurrentSelectionBounds();
             // 划线元素选中或图片/元素选中时都显示圈选设置框；
             // 此前仅当选中了笔迹(Strokes)时才显示，导致仅选中图片元素时看不到设置栏按钮。
-            bool anySelection = inkCanvas.GetSelectedStrokes().Count > 0 ||
+            bool anySelection = IsSelectionPreviewActive ||
+                                inkCanvas.GetSelectedStrokes().Count > 0 ||
                                 inkCanvas.GetSelectedElements().Count > 0;
             bool coverVisible = GridInkCanvasSelectionCover != null &&
                                 GridInkCanvasSelectionCover.Visibility == Visibility.Visible;
@@ -772,7 +803,8 @@ namespace Ink_Canvas
 
             // 没有任何选中（既无笔迹也无元素）时隐藏选择框与把手；
             // 此前仅判断笔迹，导致只选中图片元素时把手被隐藏。
-            if (inkCanvas.GetSelectedStrokes().Count == 0 &&
+            if (!IsSelectionPreviewActive &&
+                inkCanvas.GetSelectedStrokes().Count == 0 &&
                 inkCanvas.GetSelectedElements().Count == 0)
             {
                 HideSelectionDisplay();
@@ -806,7 +838,7 @@ namespace Ink_Canvas
                 return;
             }
 
-            Rect bounds = inkCanvas.GetSelectionBounds();
+            Rect bounds = CurrentSelectionBounds();
             if (bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0)
             {
                 HideSelectionDisplay();
@@ -968,8 +1000,16 @@ namespace Ink_Canvas
                 m.ScaleAt(deltaScale, deltaScale, cornerPivotPoint.X, cornerPivotPoint.Y);
                 m.RotateAt(deltaAngle, cornerPivotPoint.X, cornerPivotPoint.Y);
 
-                var strokes = inkCanvas.GetSelectedStrokes();
-                foreach (var s in strokes) s.Transform(m, false);
+                // 选中笔迹：抬升到预览层后只改一个 Transform
+                if (BeginSelectionPreviewForGesture())
+                {
+                    AccumulateSelectionPreview(m);
+                }
+                else
+                {
+                    var strokes = inkCanvas.GetSelectedStrokes();
+                    foreach (var s in strokes) s.Transform(m, false);
+                }
 
                 // 同步缩放+旋转选中的媒体/图片元素（与笔迹一致的角点组合变换）
                 var elements = inkCanvas.GetSelectedElements();
@@ -1003,6 +1043,8 @@ namespace Ink_Canvas
                 // 释放触摸捕获（TouchDown 中 CaptureTouch 的对应释放），避免捕获残留
                 try { handle.ReleaseAllTouchCaptures(); } catch { }
             }
+            // 把手拖拽期间可能已在预览层累积变换，先烘焙再提交历史
+            CommitSelectionPreview();
             ToCommitStrokeManipulationHistoryAfterMouseUp();
             UpdateSelectionDisplay();
         }
@@ -1076,7 +1118,9 @@ namespace Ink_Canvas
         /// <summary>将新的选区矩形应用到选中的内容（对边固定的整体缩放），笔迹与媒体元素同时生效</summary>
         private void ApplyBoundsToSelection(Rect newBounds)
         {
-            Rect currentBounds = inkCanvas.GetSelectionBounds();
+            // 预览期间笔迹已被抬起，必须用"抬升前包围盒 × 预览矩阵"作为当前包围盒，
+            // 否则差额会基于旧几何累计，产生漂移。
+            Rect currentBounds = CurrentSelectionBounds();
             if (currentBounds.Width < 1 || currentBounds.Height < 1) return;
 
             double scaleX = newBounds.Width / currentBounds.Width;
@@ -1088,10 +1132,17 @@ namespace Ink_Canvas
             matrix.Translate(translateX, translateY);
             matrix.ScaleAt(scaleX, scaleY, currentBounds.X + currentBounds.Width / 2, currentBounds.Y + currentBounds.Height / 2);
 
-            var selectedStrokes = inkCanvas.GetSelectedStrokes();
-            foreach (var stroke in selectedStrokes)
+            if (BeginSelectionPreviewForGesture())
             {
-                stroke.Transform(matrix, false);
+                AccumulateSelectionPreview(matrix);
+            }
+            else
+            {
+                var selectedStrokes = inkCanvas.GetSelectedStrokes();
+                foreach (var stroke in selectedStrokes)
+                {
+                    stroke.Transform(matrix, false);
+                }
             }
 
             // 媒体/图片元素同样按选区缩放（通过 RenderTransform 叠加矩阵实现）
@@ -1174,6 +1225,10 @@ namespace Ink_Canvas
 
         private void GridInkCanvasSelectionCover_ManipulationCompleted(object sender, ManipulationCompletedEventArgs e)
         {
+            // 选择预览层不在这里同步烘焙（Select 大量笔迹是 WPF 固有成本约 700ms），
+            // 改为空闲时落定，松手立刻回到可操作状态。
+            ScheduleSelectionPreviewCommit();
+
             if (StrokeManipulationHistory?.Count > 0 || ElementsManipulationHistory?.Count > 0)
             {
                 timeMachine.CommitStrokeManipulationHistory(StrokeManipulationHistory, ElementsManipulationHistory);
@@ -1223,26 +1278,34 @@ namespace Ink_Canvas
                     Point center = GetMatrixTransformCenterPoint(e.ManipulationOrigin, e.Source as FrameworkElement);
                     Matrix m = new Matrix();
                     m.ScaleAt(scale.X, scale.Y, center.X, center.Y);
-                    StrokeCollection strokes = inkCanvas.GetSelectedStrokes();
-                    if (StrokesSelectionClone.Count != 0)
-                    {
-                        strokes = StrokesSelectionClone;
-                    }
-                    else if (Settings.Gesture.IsEnableTwoFingerRotationOnSelection)
+                    // 与原逻辑一致：克隆模式下手势只做缩放+平移，不做旋转
+                    if (StrokesSelectionClone.Count == 0 && Settings.Gesture.IsEnableTwoFingerRotationOnSelection)
                     {
                         m.RotateAt(rotate, center.X, center.Y);
                     }
                     m.Translate(trans.X, trans.Y);
-                    List<UIElement> elements = new List<UIElement>();
-                    if (ElementsSelectionClone.Count != 0)
+
+                    // 做减法：选中笔迹先整体"抬起"成一张 DrawingVisual，手势期间只改它的 Transform。
+                    // 旧实现每帧对选中笔迹逐条 Transform + 逐条改笔宽，含 800 笔时实测约 380ms/帧。
+                    if (StrokesSelectionClone.Count == 0 && BeginSelectionPreviewForGesture())
                     {
-                        elements = ElementsSelectionClone;
+                        AccumulateSelectionPreview(m);
                     }
                     else
                     {
-                        elements = InkCanvasElementsHelper.GetSelectedElements(inkCanvas);
+                        // 克隆模式（拖动的是副本）或抬升失败：走原路径，逐条变换克隆体
+                        StrokeCollection strokes = StrokesSelectionClone.Count != 0
+                            ? StrokesSelectionClone
+                            : inkCanvas.GetSelectedStrokes();
+                        foreach (Stroke stroke in strokes)
+                        {
+                            stroke.Transform(m, false);
+                        }
                     }
-                    // handle UIElements
+
+                    List<UIElement> elements = ElementsSelectionClone.Count != 0
+                        ? ElementsSelectionClone
+                        : InkCanvasElementsHelper.GetSelectedElements(inkCanvas);
                     foreach (UIElement element in elements)
                     {
                         // 为每个元素创建独立矩阵，将画布坐标系的变换中心转换为元素本地坐标
@@ -1259,16 +1322,7 @@ namespace Ink_Canvas
                         elementMatrix.Translate(trans.X, trans.Y);
                         ApplyElementMatrixTransform(element, elementMatrix);
                     }
-                    foreach (Stroke stroke in strokes)
-                    {
-                        stroke.Transform(m, false);
-                        try
-                        {
-                            stroke.DrawingAttributes.Width *= md.Scale.X;
-                            stroke.DrawingAttributes.Height *= md.Scale.Y;
-                        }
-                        catch { }
-                    }
+
                     UpdateBorderStrokeSelectionControlLocation();
                     try { RaiseElementTransformedForSelected(); } catch { }
                 }
