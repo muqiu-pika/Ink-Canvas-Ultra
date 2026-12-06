@@ -82,6 +82,13 @@ namespace Ink_Canvas
                 }
                 catch { }
 
+                // 新写了一笔：上一条弧的控制点收起（如果这一笔自己也被识别成弧，会重新显示）。
+                // 弧自己 CommitArcEdit 走 Strokes.Add 不触发 StrokeCollected，这里不会误伤；
+                // 仍加 committing 标志兜底，防止任何路径把弧提交当成新笔迹而收起控制点。
+                try { if (!_arcCommittingStroke) { _arcHideReason = "new-stroke"; HideArcHandles(); } } catch { }
+                // 这一笔若是「点按控制点外来确认曲线」留下的墨点，去掉它
+                try { TryRemoveArcDismissTap(e.Stroke); } catch { }
+
                 if (Settings.InkToShape.IsInkToShapeEnabled && !Environment.Is64BitProcess)
                 {
                     void InkToShapeProcess()
@@ -186,6 +193,30 @@ namespace Ink_Canvas
                                 {
                                     result = newResult;
                                     break;
+                                }
+                            }
+                            // 弧形（抛物线、圆弧等）：引擎不认识开放的曲线，这里对刚收的这一笔做纯几何识别，
+                            // 通过就替换成过 起点／顶点／终点 的曲线，并显示这三个控制点供拖动调整；
+                            // 不通过的保持原样，继续走引擎的形状识别。
+                            if (Settings.InkToShape.IsInkToShapeParabola && currentStroke != null &&
+                                inkCanvas.Strokes.Contains(currentStroke))
+                            {
+                                var arcFit = InkRecognizeHelper.TryFitArc(currentStroke);
+                                if (arcFit != null && arcFit.Points != null && arcFit.Points.Count > 1)
+                                {
+                                    var arcStroke = new Stroke(new StylusPointCollection(arcFit.Points))
+                                    {
+                                        DrawingAttributes = inkCanvas.DefaultDrawingAttributes.Clone()
+                                    };
+                                    SetNewBackupOfStroke();
+                                    _currentCommitType = CommitReason.ShapeRecognition;
+                                    inkCanvas.Strokes.Remove(currentStroke);
+                                    inkCanvas.Strokes.Add(arcStroke);
+                                    _currentCommitType = CommitReason.UserInput;
+                                    GridInkCanvasSelectionCover.Visibility = Visibility.Collapsed;
+                                    newStrokes = new StrokeCollection();
+                                    ShowArcHandles(arcFit, arcStroke);
+                                    return;
                                 }
                             }
                             // 正六边形（苯环）：引擎判为 Hexagon 时拉正；手绘略抖/圆角的六边形常被引擎判成 Circle，
