@@ -4323,6 +4323,40 @@
 
                                         <ui:ToggleSwitch
 
+                                            Name="ToggleSwitchAutoClearWhenExitingWritingMode"
+
+                                            FontWeight="Bold"
+
+                                            IsOn="False"
+
+                                            OffContent="关"
+
+                                            OnContent="开"
+
+                                            Toggled="ToggleSwitchAutoClearWhenExitingWritingMode_Toggled" />
+
+                                    </ikw:SimpleStackPanel>
+
+                                    <TextBlock
+
+                                        Margin="0,0,14,0"
+
+                                        VerticalAlignment="Center"
+
+                                        FontSize="14"
+
+                                        Foreground="{DynamicResource PopupWindowForeground}"
+
+                                        Text="退出书写模式时自动清空" />
+
+                                </ikw:SimpleStackPanel>
+
+                                <ikw:SimpleStackPanel HorizontalAlignment="Left" Orientation="Horizontal">
+
+                                    <ikw:SimpleStackPanel Width="50">
+
+                                        <ui:ToggleSwitch
+
                                             Name="ToggleSwitchSaveScreenshotsInDateFolders"
 
                                             FontWeight="Bold"

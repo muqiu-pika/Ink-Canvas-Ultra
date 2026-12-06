@@ -45,8 +45,8 @@ namespace Ink_Canvas
         public int InkStyle { get; set; } = 2;
         [JsonProperty("eraserSize")]
         public int EraserSize { get; set; } = 2;
-        [JsonProperty("eraserType")] 
-        public int EraserType { get; set; } = 0; // 0 - 图标切换模式      1 - 面积擦     2 - 线条擦
+        // 注：原 eraserType 已移除。橡皮擦类型由工具栏按钮直接切换（BoardEraserIcon_Click /
+        // BoardEraserIconByStrokes_Click），没有读取该字段的代码，也没有对应 UI。
         [JsonProperty("hideStrokeWhenSelecting")]
         public bool HideStrokeWhenSelecting { get; set; } = true;
         [JsonProperty("laserPointerHoldSeconds")]
@@ -71,8 +71,8 @@ namespace Ink_Canvas
         [JsonProperty("hyperbolaAsymptoteOption")]
         public OptionalOperation HyperbolaAsymptoteOption { get; set; } = OptionalOperation.Ask;
 
-        [JsonProperty("tetrahedronHeightOption")]
-        public OptionalOperation TetrahedronHeightOption { get; set; } = OptionalOperation.Ask;
+        // 注：原 tetrahedronHeightOption 已移除。该字段从未有任何读取方或 UI，
+        // 四面体高度确认流程并不存在（与本类里的 HyperbolaAsymptoteOption 不同，后者三端齐全）。
 
         [JsonProperty("autoStraightenLine")]
         public bool AutoStraightenLine { get; set; } = true;
@@ -102,6 +102,33 @@ namespace Ink_Canvas
 
         [JsonProperty("defaultBoardDarkPenColorIndex")]
         public int DefaultBoardDarkPenColorIndex { get; set; } = -1;
+
+        // ==== 画布网格纸（白板「画布」弹窗）====
+        // 这三项以前只存在 MainWindow 的内存字段里，开关/类型/间距改动后重启即丢失，
+        // 表现为「调了数值没生效」。现在落盘到配置。
+
+        /// <summary>是否显示网格纸。</summary>
+        [JsonProperty("isGridPaperEnabled")]
+        public bool IsGridPaperEnabled { get; set; } = false;
+
+        /// <summary>网格类型：0=方格 1=横线 2=四线格。</summary>
+        [JsonProperty("gridPaperType")]
+        public int GridPaperType { get; set; } = 0;
+
+        /// <summary>水平方格间距（px，仅方格模式有效）。</summary>
+        [JsonProperty("gridSpacingX")]
+        public double GridSpacingX { get; set; } = 30.0;
+
+        /// <summary>垂直间距（px，三种模式都有效）。</summary>
+        [JsonProperty("gridSpacingY")]
+        public double GridSpacingY { get; set; } = 30.0;
+
+        /// <summary>
+        /// 「图形」面板是否自动收起。true = 画完自动收起（默认）；false = 用户点了图钉「钉住」，面板常驻。
+        /// 以前这个状态只存在于浮动栏那个 ToggleSwitch 的 IsOn 里，从不落盘，重启即丢。
+        /// </summary>
+        [JsonProperty("drawShapeBorderAutoHide")]
+        public bool DrawShapeBorderAutoHide { get; set; } = true;
     }
 
     public enum OptionalOperation
@@ -435,6 +462,11 @@ namespace Ink_Canvas
         public double RectangleAngleThreshold { get; set; } = 15.0;
     }
 
+    /// <summary>
+    /// 随机点名窗口的设置。
+    /// 注意：RandWindow 目前使用自己的字段（PeopleCount / isNotRepeatName），并未读写本类；
+    /// 类本身保留是为了不破坏既有 json 结构，等随机点名窗口接入配置后再实际使用。
+    /// </summary>
     public class RandSettings {
         [JsonProperty("peopleCount")]
         public int PeopleCount { get; set; } = 60;

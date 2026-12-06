@@ -94,6 +94,32 @@ namespace Ink_Canvas
                 BorderDrawShapePin.Glyph = "\uE77a";
                 BoardBorderDrawShapePin.Glyph = "\uE77a";
             }
+
+            // 「钉住」状态要落盘：以前只活在这个开关的 IsOn 里，重启后图形面板又变回自动收起
+            Settings.Canvas.DrawShapeBorderAutoHide = ToggleSwitchDrawShapeBorderAutoHide.IsOn;
+            SaveSettingsToFile();
+        }
+
+        /// <summary>
+        /// 从配置恢复「图形」面板的钉住状态（启动时调用一次），并同步图钉图标。
+        /// </summary>
+        private void LoadDrawShapePinState()
+        {
+            try
+            {
+                if (ToggleSwitchDrawShapeBorderAutoHide == null) return;
+
+                bool autoHide = Settings.Canvas.DrawShapeBorderAutoHide;
+                ToggleSwitchDrawShapeBorderAutoHide.IsOn = autoHide;
+
+                string glyph = autoHide ? "\uE718" : "\uE77a";
+                if (BorderDrawShapePin != null) BorderDrawShapePin.Glyph = glyph;
+                if (BoardBorderDrawShapePin != null) BoardBorderDrawShapePin.Glyph = glyph;
+            }
+            catch (Exception ex)
+            {
+                Helpers.LogHelper.WriteLogToFile("恢复图形面板钉住状态失败 | " + ex.Message, Helpers.LogHelper.LogType.Warning);
+            }
         }
 
         #region 图形面板可移动（拖动 + 恢复原位）

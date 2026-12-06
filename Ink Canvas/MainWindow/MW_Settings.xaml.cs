@@ -555,6 +555,11 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchAutoSaveStrokesAtClear_Toggled), sender, e);
         }
 
+        private void ToggleSwitchAutoClearWhenExitingWritingMode_Toggled(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(ToggleSwitchAutoClearWhenExitingWritingMode_Toggled), sender, e);
+        }
+
         private void ToggleSwitchAutoSaveStrokesAtScreenshot_Toggled(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(ToggleSwitchAutoSaveStrokesAtScreenshot_Toggled), sender, e);

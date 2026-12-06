@@ -63,6 +63,7 @@ namespace Ink_Canvas
         private dynamic BoardGridPaperBorder => FindXamlPart(MWBoardHost, nameof(BoardGridPaperBorder));
         private dynamic BoardGridTypeRuled => FindXamlPart(MWBoardHost, nameof(BoardGridTypeRuled));
         private dynamic BoardGridTypeQuad => FindXamlPart(MWBoardHost, nameof(BoardGridTypeQuad));
+        private dynamic BoardGridTypeSquare => FindXamlPart(MWBoardHost, nameof(BoardGridTypeSquare));
         private dynamic CanvasColorPresetPanel => FindXamlPart(MWBoardHost, nameof(CanvasColorPresetPanel));
         private dynamic BtnCanvasColorCustom => FindXamlPart(MWBoardHost, nameof(BtnCanvasColorCustom));
         private dynamic BtnCanvasColorReset => FindXamlPart(MWBoardHost, nameof(BtnCanvasColorReset));
@@ -253,6 +254,7 @@ namespace Ink_Canvas
         private dynamic ToggleSwitchAutoKillEasiNote => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoKillEasiNote));
         private dynamic ToggleSwitchInterceptSeewoFloatingWindow => FindXamlPart(SettingsWindow, nameof(ToggleSwitchInterceptSeewoFloatingWindow));
         private dynamic ToggleSwitchAutoSaveStrokesAtClear => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoSaveStrokesAtClear));
+        private dynamic ToggleSwitchAutoClearWhenExitingWritingMode => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoClearWhenExitingWritingMode));
         private dynamic ToggleSwitchSaveScreenshotsInDateFolders => FindXamlPart(SettingsWindow, nameof(ToggleSwitchSaveScreenshotsInDateFolders));
         private dynamic ToggleSwitchAutoSaveStrokesAtScreenshot => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoSaveStrokesAtScreenshot));
         private dynamic ToggleSwitchCopyScreenshotToClipboard => FindXamlPart(SettingsWindow, nameof(ToggleSwitchCopyScreenshotToClipboard));

@@ -919,6 +919,18 @@ namespace Ink_Canvas
             SaveSettingsToFile();
         }
 
+        /// <summary>
+        /// 「退出书写模式时自动清空」。这个设置一直被 MW_FloatBarIcons 读取（决定退出批注时是否清屏），
+        /// 但此前没有任何 UI 也没有写入点，用户永远只能拿到默认值 false。
+        /// </summary>
+        private void ToggleSwitchAutoClearWhenExitingWritingMode_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (!isLoaded || _isLoadingSettings) return;
+            if (ToggleSwitchAutoClearWhenExitingWritingMode == null) return;
+            Settings.Automation.IsAutoClearWhenExitingWritingMode = ToggleSwitchAutoClearWhenExitingWritingMode.IsOn;
+            SaveSettingsToFile();
+        }
+
         private void ToggleSwitchHideStrokeWhenSelecting_Toggled(object sender, RoutedEventArgs e)
         {
             if (!isLoaded || _isLoadingSettings) return;

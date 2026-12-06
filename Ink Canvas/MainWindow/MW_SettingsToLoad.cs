@@ -836,6 +836,9 @@ namespace Ink_Canvas
                 {
                     ToggleSwitchAutoSaveStrokesAtClear.IsOn = false;
                 }
+                // 退出书写模式时自动清空（此前只有读取方，没有 UI 也没有回显）
+                if (ToggleSwitchAutoClearWhenExitingWritingMode != null)
+                    ToggleSwitchAutoClearWhenExitingWritingMode.IsOn = Settings.Automation.IsAutoClearWhenExitingWritingMode;
                 if (Settings.Automation.IsSaveScreenshotsInDateFolders)
                 {
                     ToggleSwitchSaveScreenshotsInDateFolders.IsOn = true;
@@ -1012,6 +1015,14 @@ namespace Ink_Canvas
 
             // 希沃悬浮窗拦截：按设置开关启动/停止
             ApplySeewoFloatingInterceptor();
+
+            // 网格纸：开关/类型/间距以前完全没有加载路径，重启后会被静默重置为默认值
+            try { LoadGridPaperSettings(); }
+            catch (Exception ex) { LogHelper.WriteLogToFile("ApplySettingsSideEffects | grid paper: " + ex.Message, LogHelper.LogType.Warning); }
+
+            // 「图形」面板钉住状态同理：以前只存在浮动栏开关的 IsOn 里，重启即丢
+            try { LoadDrawShapePinState(); }
+            catch (Exception ex) { LogHelper.WriteLogToFile("ApplySettingsSideEffects | shape pin: " + ex.Message, LogHelper.LogType.Warning); }
 
             try
             {
