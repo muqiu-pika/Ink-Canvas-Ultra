@@ -620,6 +620,11 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchEnableHexagonRecognition_Toggled), sender, e);
         }
 
+        private void ToggleSwitchEnableParabolaRecognition_Toggled(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(ToggleSwitchEnableParabolaRecognition_Toggled), sender, e);
+        }
+
         private void ToggleSwitchEnableTwoFingerGestureInPresentationMode_Toggled(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(ToggleSwitchEnableTwoFingerGestureInPresentationMode_Toggled), sender, e);

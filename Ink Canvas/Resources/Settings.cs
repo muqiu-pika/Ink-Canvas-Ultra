@@ -423,6 +423,8 @@ namespace Ink_Canvas
         public bool IsInkToShapeCircle { get; set; } = true;
         [JsonProperty("isInkToShapeHexagon")]
         public bool IsInkToShapeHexagon { get; set; } = true;
+        [JsonProperty("isInkToShapeParabola")]
+        public bool IsInkToShapeParabola { get; set; } = true;
 
         [JsonProperty("lineStraightenSensitivity")]
         public double LineStraightenSensitivity { get; set; } = 0.8;

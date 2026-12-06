@@ -1677,6 +1677,26 @@
 
                                         <ui:ToggleSwitch
 
+                                            Name="ToggleSwitchEnableParabolaRecognition"
+
+                                            OffContent="关"
+
+                                            OnContent="开"
+
+                                            Toggled="ToggleSwitchEnableParabolaRecognition_Toggled" />
+
+                                    </ikw:SimpleStackPanel>
+
+                                    <TextBlock Margin="0,0,14,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource PopupWindowForeground}" Text="启用弧形识别（抛物线、圆弧等；收笔后显示起点、顶点、终点三个可拖动的控制点）" />
+
+                                </ikw:SimpleStackPanel>
+
+                                <ikw:SimpleStackPanel Orientation="Horizontal">
+
+                                    <ikw:SimpleStackPanel Width="50">
+
+                                        <ui:ToggleSwitch
+
                                             Name="ToggleSwitchAutoStraightenLine"
 
                                             OffContent="关"

@@ -275,6 +275,7 @@ namespace Ink_Canvas
                 ToggleSwitchEnableRectangleRecognition.IsOn = Settings.InkToShape.IsInkToShapeRectangle;
                 ToggleSwitchEnableCircleRecognition.IsOn = Settings.InkToShape.IsInkToShapeCircle;
                 ToggleSwitchEnableHexagonRecognition.IsOn = Settings.InkToShape.IsInkToShapeHexagon;
+                ToggleSwitchEnableParabolaRecognition.IsOn = Settings.InkToShape.IsInkToShapeParabola;
 
                 LineStraightenSensitivitySlider.Value = Settings.InkToShape.LineStraightenSensitivity;
             }
