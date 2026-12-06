@@ -35,6 +35,29 @@ namespace Ink_Canvas.Helpers
             _visuals.Add(visual);
             AddVisualChild(visual);
         }
+
+        /// <summary>
+        /// 用新的视觉对象整体替换已有内容（网格纸这类"每次全量重画"的静态层用）：
+        /// 避免每次 Clear + Add 造成视觉树反复增删，替换后仍只有一个子节点。
+        /// </summary>
+        public void ReplaceVisual(Visual visual)
+        {
+            if (visual == null) return;
+
+            if (_visuals.Count == 0)
+            {
+                AddVisual(visual);
+                return;
+            }
+
+            var old = _visuals[0];
+            if (ReferenceEquals(old, visual)) return;
+
+            RemoveVisualChild(old);
+            _visuals.Clear();
+            _visuals.Add(visual);
+            AddVisualChild(visual);
+        }
     }
 
     public class StrokeVisual : DrawingVisual
