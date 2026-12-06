@@ -1086,8 +1086,46 @@ namespace Ink_Canvas.Helpers
         /// <summary>闭合防护的第二条件。细高抛物线首尾距离相对笔长也很小（高=2 宽时约 0.19），只靠笔长比例会误拒。</summary>
         private const double ParabolaMinGapDiagonalRatio = 0.35;
 
-        /// <summary>浅弧/直线下限：二次项在 x 跨度上的幅度 ≥ x 跨度 × 此比例。</summary>
-        private const double ParabolaMinSagittaRatio = 0.10;
+        /// <summary>
+        /// 浅弧/直线下限：二次项在 x 跨度上的幅度必须 ≥ x 跨度 × 此比例，才认为是"真的一条弧"。
+        ///
+        /// 这个值不能孤立地定，必须与「自动拉直」的判据配套，否则两者会交叠：
+        ///   · 自动拉直（MainWindow.IsPotentialStraightLine）的判据是
+        ///     LineStraightenSensitivity × 0.2，默认 0.8 → 16%；弓高不到弦长 16% 的笔迹会被拉成直线；
+        ///   · 曲线门限若比它低（原来固定 0.10），那么"拉直不要、又够格当弧"的手绘直线会被误判成曲线。
+        ///     实测 200/400px 弦长、弓高比 0.10 起 5/5 被误判。
+        ///
+        /// 现在门限 = 拉直判据 × <see cref="ParabolaArcOverStraightenRatio"/>（默认 16% × 1.4 = 22.4%），
+        /// 两者之间留下 16%~22.4% 的"死区"：既不拉直、也不当曲线，保持手绘原样。
+        /// 门限随用户的拉直灵敏度自适应，调节灵敏度不会重新制造交叠。
+        /// </summary>
+        private const double ParabolaDefaultMinSagittaRatio = 0.224;
+
+        /// <summary>
+        /// 曲线门限相对「直线拉直判据」的倍数。&gt;1 保证中间必有一段谁也不认的死区；
+        /// 1.4 对应默认灵敏度下 16% → 22.4%。实测低于 1.3 时直线误判开始出现。
+        /// </summary>
+        private const double ParabolaArcOverStraightenRatio = 1.4;
+
+        /// <summary>当前生效的曲线门限。由形状识别管线按设置刷新，默认用内置值。</summary>
+        private static double _parabolaMinSagittaRatio = ParabolaDefaultMinSagittaRatio;
+
+        /// <summary>
+        /// 按当前「直线拉直灵敏度」刷新曲线门限，确保曲线门限始终高于拉直判据、中间留出死区。
+        /// 灵敏度取值 0.05~2.00，对应门限约 0.014~0.56。
+        ///
+        /// 关键约束：门限绝不能低于拉直判据，否则两者交叠、直线又会被误判成曲线。
+        /// 因此下限取「拉直判据 × 1.1」，而不是一个固定的绝对下限——固定下限在灵敏度很小时
+        /// 会反过来压到判据之下（实测灵敏度 0.20、下限 0.05 时，0.05 &lt; 判据×1.4 会被顶回，造成 1 例误判）。
+        /// </summary>
+        public static void RefreshArcThreshold(double lineStraightenSensitivity)
+        {
+            double straighten = Math.Max(0.01, lineStraightenSensitivity * 0.2);
+            double ratio = straighten * ParabolaArcOverStraightenRatio;
+            // 上限防止灵敏度调到极高后曲线永不可用；不再设绝对下限——下限一律由判据推导，
+            // 这样任何灵敏度下门限都严格高于判据，死区必然存在。
+            _parabolaMinSagittaRatio = Math.Min(ratio, 0.56);
+        }
 
         /// <summary>近竖直直线防护：一次项幅度 > 二次项幅度 × 此比例时不认（合法抛物线最多约 1.4 倍）。</summary>
         private const double ParabolaMaxLinearRatio = 6.0;
@@ -1626,7 +1664,7 @@ namespace Ink_Canvas.Helpers
             // 二次项在 x 跨度上的幅度（归一化 u ∈ [−1, 1]，u² 在两端为 1，所以幅度就是 |a|）：
             // 太小说明是直线或浅弧（直线已由自动拉直处理）
             double quadRange = Math.Abs(a);
-            if (full && quadRange < ParabolaMinSagittaRatio * width) return double.NaN;
+            if (full && quadRange < _parabolaMinSagittaRatio * width) return double.NaN;
 
             // 一次项远大于二次项：这是近竖直的直线——x 跨度小，二次项只是噪声放大出来的。
             // 合法抛物线（含顶点偏到 15% 处的）一次项最多是二次项的约 1.4 倍

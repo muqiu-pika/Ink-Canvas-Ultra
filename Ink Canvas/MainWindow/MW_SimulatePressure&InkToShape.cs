@@ -201,6 +201,9 @@ namespace Ink_Canvas
                             if (Settings.InkToShape.IsInkToShapeParabola && currentStroke != null &&
                                 inkCanvas.Strokes.Contains(currentStroke))
                             {
+                                // 曲线门限要跟着「直线拉直灵敏度」走，两者之间必须留死区，
+                                // 否则手绘直线会被误判成曲线（详见 InkRecognizeHelper 的说明）。
+                                InkRecognizeHelper.RefreshArcThreshold(Settings.InkToShape.LineStraightenSensitivity);
                                 var arcFit = InkRecognizeHelper.TryFitArc(currentStroke);
                                 if (arcFit != null && arcFit.Points != null && arcFit.Points.Count > 1)
                                 {
