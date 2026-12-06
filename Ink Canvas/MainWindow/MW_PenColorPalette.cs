@@ -323,7 +323,12 @@ namespace Ink_Canvas
             return builtIn;
         }
 
-        /// <summary>当前配置下白板默认笔色槽位（按底色亮度取亮/暗默认，未配置回落内置 0/5）</summary>
+        /// <summary>
+        /// 当前配置下白板默认笔色槽位（按底色亮度取亮/暗默认）。
+        /// 未配置时的内置回退：浅色画布 → 红色（1），深色画布 → 白色（5）。
+        /// 浅底不再用黑色：白板是用来写板书的，红笔在浅底上的可辨识度与默认强调效果都更好，
+        /// 也与浮动栏（批注模式）默认红笔保持一致。
+        /// </summary>
         internal int GetConfiguredBoardDefaultPenIndex(bool isLight)
         {
             try
@@ -332,11 +337,17 @@ namespace Ink_Canvas
                     ? (Settings?.Canvas?.DefaultBoardLightPenColorIndex ?? -1)
                     : (Settings?.Canvas?.DefaultBoardDarkPenColorIndex ?? -1);
                 int legacy = Settings?.Canvas?.DefaultPenColorIndex ?? -1;
-                return ResolveConfiguredDefault(configured, legacy, isLight ? 0 : 5);
+                return ResolveConfiguredDefault(configured, legacy, isLight ? DefaultBoardLightPenSlot : DefaultBoardDarkPenSlot);
             }
             catch { }
-            return isLight ? 0 : 5;
+            return isLight ? DefaultBoardLightPenSlot : DefaultBoardDarkPenSlot;
         }
+
+        /// <summary>浅色画布的内置默认笔色槽位：红色（见调色板索引 1）。</summary>
+        private const int DefaultBoardLightPenSlot = 1;
+
+        /// <summary>深色画布的内置默认笔色槽位：白色（索引 5）。</summary>
+        private const int DefaultBoardDarkPenSlot = 5;
 
         /// <summary>
         /// 设置默认画笔颜色槽位（旧版单值插件 API）：-1 = 沿用内置默认；合法槽位 = 立即应用并持久化。
@@ -363,7 +374,7 @@ namespace Ink_Canvas
                             ? Settings.Canvas.DefaultBoardLightPenColorIndex
                             : Settings.Canvas.DefaultBoardDarkPenColorIndex,
                         legacy,
-                        IsLightBackground(CurrentCanvasBackground) ? 0 : 5);
+                        IsLightBackground(CurrentCanvasBackground) ? DefaultBoardLightPenSlot : DefaultBoardDarkPenSlot);
                     CheckColorTheme();
                 }
 

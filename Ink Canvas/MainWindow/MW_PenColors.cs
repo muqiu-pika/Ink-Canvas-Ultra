@@ -110,7 +110,10 @@ namespace Ink_Canvas
         }
 
         bool isUselightThemeColor = false, isDesktopUselightThemeColor = false;
-        int lastDesktopInkColor = 1, lastBoardInkColor = 5;
+        // 浮动栏（批注模式）默认红色（索引 1）；白板模式的初值只是占位，
+        // 实际值在启动加载与切换白板时由 GetConfiguredBoardDefaultPenIndex 按底色亮度决定
+        // （浅底 → 红，深底 → 白）。
+        int lastDesktopInkColor = 1, lastBoardInkColor = 1;
         Dictionary<int, Color> inkColorLightThemeMapping = new Dictionary<int, Color>
         {
             { 0, Colors.Black }, // Black

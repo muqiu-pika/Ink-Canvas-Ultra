@@ -3223,7 +3223,9 @@
 
                                 Width="250"
 
-                                Height="226"
+                                Height="Auto"
+
+                                MinHeight="226"
 
                                 HorizontalAlignment="Left"
 
@@ -3257,7 +3259,17 @@
 
                                         <Grid>
 
+                                            <Grid.ColumnDefinitions>
+
+                                                <ColumnDefinition Width="*" />
+
+                                                <ColumnDefinition Width="Auto" />
+
+                                            </Grid.ColumnDefinitions>
+
                                             <ikw:SimpleStackPanel
+
+                                                Grid.Column="0"
 
                                                 HorizontalAlignment="Left"
 
@@ -3315,11 +3327,15 @@
 
                                                 Foreground="{DynamicResource BoardBarForeground}"
 
+                                                TextTrimming="CharacterEllipsis"
+
                                                 Text="第一行长按以保持选中" />
 
                                             </ikw:SimpleStackPanel>
 
                                             <ikw:SimpleStackPanel
+
+                                                Grid.Column="1"
 
                                                 HorizontalAlignment="Right"
 
