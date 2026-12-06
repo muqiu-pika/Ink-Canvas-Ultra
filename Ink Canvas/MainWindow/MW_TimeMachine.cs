@@ -480,6 +480,17 @@ namespace Ink_Canvas
                 stroke.DrawingAttributesChanged += Stroke_DrawingAttributesChanged;
                 StrokeInitialHistory[stroke] = stroke.StylusPoints.Clone();
             }
+
+            // 弧形控制点：只有「这条曲线本身被擦掉/撤销」才收起控制点。
+            // 不要再按 e.Added.Count > 0 收起：弧每次松手 CommitArcEdit 都会 Strokes.Add 一条新曲线，
+            // 而且新笔迹的收起已由 inkCanvas_StrokeCollected 精确处理，这里再加一条会误伤弧提交，
+            // 造成「鼠标松手就临时固定」失效（控制点立刻被收走）。
+            if (_arcEdit != null && !_arcCommittingStroke && _arcDraggingHandle < 0 &&
+                e.Removed != null && _arcEditStroke != null && e.Removed.Contains(_arcEditStroke))
+            {
+                _arcHideReason = "strokes-changed(removed)";
+                HideArcHandles();
+            }
             if (_currentCommitType == CommitReason.CodeInput || _currentCommitType == CommitReason.ShapeDrawing) return;
 
             if (_isInBoardModeSwitch && e.Added.Count != 0)

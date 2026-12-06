@@ -355,6 +355,10 @@
 
                 MouseDown="inkCanvas_MouseDown"
 
+                PreviewMouseDown="inkCanvas_PreviewMouseDown_ArcHandles"
+
+                PreviewStylusDown="inkCanvas_PreviewStylusDown_ArcHandles"
+
                 MouseMove="inkCanvas_MouseMove"
 
                 MouseUp="inkCanvas_MouseUp"
@@ -384,6 +388,25 @@
                 Drop="inkCanvas_Drop" />
 
         </AdornerDecorator>
+
+        <!-- 弧形识别后的三个控制点（起点／顶点／终点）。与 inkCanvas 同铺满窗口，坐标直接用画布坐标。
+             只在刚识别出一条弧、且用户还没开始别的操作时可见。
+             必须排在浮动栏、选区、白板等图层之前：那些按钮要始终能点。 -->
+        <Canvas x:Name="ArcHandlesCanvas" Visibility="Collapsed" IsManipulationEnabled="False">
+            <Polyline Name="ArcPreviewLine" Visibility="Collapsed" IsHitTestVisible="False" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            <Ellipse Name="ArcHandleStart" Width="14" Height="14" Fill="White" Stroke="#1a73e8" StrokeThickness="2" Cursor="Hand"
+                     MouseDown="ArcHandle_MouseDown" MouseMove="ArcHandle_MouseMove" MouseUp="ArcHandle_MouseUp" LostMouseCapture="ArcHandle_LostMouseCapture"
+                     TouchDown="ArcHandle_TouchDown" TouchMove="ArcHandle_TouchMove" TouchUp="ArcHandle_TouchUp"
+                     StylusDown="ArcHandle_StylusDown" StylusMove="ArcHandle_StylusMove" StylusUp="ArcHandle_StylusUp" StylusOutOfRange="ArcHandle_StylusOutOfRange" />
+            <Ellipse Name="ArcHandleApex" Width="14" Height="14" Fill="White" Stroke="#1a73e8" StrokeThickness="2" Cursor="Hand"
+                     MouseDown="ArcHandle_MouseDown" MouseMove="ArcHandle_MouseMove" MouseUp="ArcHandle_MouseUp" LostMouseCapture="ArcHandle_LostMouseCapture"
+                     TouchDown="ArcHandle_TouchDown" TouchMove="ArcHandle_TouchMove" TouchUp="ArcHandle_TouchUp"
+                     StylusDown="ArcHandle_StylusDown" StylusMove="ArcHandle_StylusMove" StylusUp="ArcHandle_StylusUp" StylusOutOfRange="ArcHandle_StylusOutOfRange" />
+            <Ellipse Name="ArcHandleEnd" Width="14" Height="14" Fill="White" Stroke="#1a73e8" StrokeThickness="2" Cursor="Hand"
+                     MouseDown="ArcHandle_MouseDown" MouseMove="ArcHandle_MouseMove" MouseUp="ArcHandle_MouseUp" LostMouseCapture="ArcHandle_LostMouseCapture"
+                     TouchDown="ArcHandle_TouchDown" TouchMove="ArcHandle_TouchMove" TouchUp="ArcHandle_TouchUp"
+                     StylusDown="ArcHandle_StylusDown" StylusMove="ArcHandle_StylusMove" StylusUp="ArcHandle_StylusUp" StylusOutOfRange="ArcHandle_StylusOutOfRange" />
+        </Canvas>
 
         <local:MW_Selection x:Name="MWSelectionHost" Visibility="{Binding ElementName=inkCanvas, Path=Visibility}" />
 

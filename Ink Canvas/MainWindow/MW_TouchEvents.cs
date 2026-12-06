@@ -896,6 +896,9 @@ namespace Ink_Canvas
 
         private void inkCanvas_PreviewTouchDown(object sender, TouchEventArgs e)
         {
+            // 弧形控制点显示期间，在控制点之外的任意位置触摸 = 确认当前曲线，控制点收起。
+            // 松手后的短暂窗口内忽略触摸抬笔补发的事件，避免刚松手就被当成「点外部确认」。
+            try { if (_arcEdit != null && _arcDraggingHandle < 0 && DateTime.UtcNow >= _arcIgnoreMouseUntil) HideArcHandles(); } catch { }
             try
             {
                 dec.Add(e.TouchDevice.Id);
