@@ -165,7 +165,10 @@ namespace Ink_Canvas
 
                         if (cameraNames.Count > 0)
                         {
-                            CameraSelectionComboBox.SelectedIndex = 0;
+                            // 恢复上次选中的摄像头；索引越界时回退到 0（设备增删后仍安全）
+                            int savedIndex = MainWindow.Settings?.Camera?.SelectedCameraIndex ?? 0;
+                            CameraSelectionComboBox.SelectedIndex =
+                                (savedIndex >= 0 && savedIndex < cameraNames.Count) ? savedIndex : 0;
                         }
                     }
                     else
@@ -610,6 +613,15 @@ namespace Ink_Canvas
                         {
                             // 切换失败，错误信息会通过 ErrorOccurred 事件处理
                             LogHelper.WriteLogToFile($"切换到摄像头 {cameraNames[selectedIndex]} 失败", LogHelper.LogType.Error);
+                        }
+                        else
+                        {
+                            // 记住用户选中的摄像头，下次打开截图窗口时恢复
+                            if (MainWindow.Settings?.Camera != null)
+                            {
+                                MainWindow.Settings.Camera.SelectedCameraIndex = selectedIndex;
+                                MainWindow.SaveSettingsToFile();
+                            }
                         }
                     }
                 }
@@ -1423,6 +1435,8 @@ namespace Ink_Canvas
                 MainWindow.Settings.Camera.RotationAngle = _cameraService.RotationAngle;
                 MainWindow.Settings.Camera.ResolutionWidth = _cameraService.ResolutionWidth;
                 MainWindow.Settings.Camera.ResolutionHeight = _cameraService.ResolutionHeight;
+                // 记录当前选中的摄像头，下次打开截图窗口时恢复
+                MainWindow.Settings.Camera.SelectedCameraIndex = CameraSelectionComboBox.SelectedIndex;
                 MainWindow.SaveSettingsToFile();
             }
         }
