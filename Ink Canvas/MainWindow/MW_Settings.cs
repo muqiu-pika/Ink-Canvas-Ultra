@@ -931,6 +931,50 @@ namespace Ink_Canvas
             SaveSettingsToFile();
         }
 
+        /// <summary>
+        /// 「PPT 中选择时不自动清空墨迹」。MW_FloatBarIcons 的退出批注路径会读它，
+        /// 此前没有 UI 也没有写入点，用户只能拿到默认 true。
+        /// </summary>
+        private void ToggleSwitchNoClearStrokeOnSelectInPowerPoint_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (!isLoaded || _isLoadingSettings) return;
+            if (ToggleSwitchNoClearStrokeOnSelectInPowerPoint == null) return;
+            Settings.PowerPointSettings.IsNoClearStrokeOnSelectWhenInPowerPoint = ToggleSwitchNoClearStrokeOnSelectInPowerPoint.IsOn;
+            SaveSettingsToFile();
+        }
+
+        /// <summary>
+        /// 「PPT 中选择时仍显示墨迹」。决定放映时切到选择工具后墨迹是否隐藏，
+        /// 此前没有 UI 也没有写入点，用户只能拿到默认 false。
+        /// </summary>
+        private void ToggleSwitchShowStrokeOnSelectInPowerPoint_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (!isLoaded || _isLoadingSettings) return;
+            if (ToggleSwitchShowStrokeOnSelectInPowerPoint == null) return;
+            Settings.PowerPointSettings.IsShowStrokeOnSelectInPowerPoint = ToggleSwitchShowStrokeOnSelectInPowerPoint.IsOn;
+            SaveSettingsToFile();
+        }
+
+        /// <summary>四边形识别角度容差：决定一条线被判定为“横/竖”的允许倾角。此前只能吃默认值 15°。</summary>
+        private void RectangleAngleThresholdSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (!isLoaded || _isLoadingSettings) return;
+            if (RectangleAngleThresholdSlider == null) return;
+            double v = Math.Max(3, Math.Min(45, RectangleAngleThresholdSlider.Value));
+            Settings.InkToShape.RectangleAngleThreshold = v;
+            SaveSettingsToFile();
+        }
+
+        /// <summary>四边形端点吸附距离：四条边端点相距在此值内才认为可拼成矩形。此前只能吃默认值 30px。</summary>
+        private void RectangleEndpointThresholdSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (!isLoaded || _isLoadingSettings) return;
+            if (RectangleEndpointThresholdSlider == null) return;
+            double v = Math.Max(5, Math.Min(100, RectangleEndpointThresholdSlider.Value));
+            Settings.InkToShape.RectangleEndpointThreshold = v;
+            SaveSettingsToFile();
+        }
+
         private void ToggleSwitchHideStrokeWhenSelecting_Toggled(object sender, RoutedEventArgs e)
         {
             if (!isLoaded || _isLoadingSettings) return;

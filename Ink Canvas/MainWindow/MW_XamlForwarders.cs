@@ -255,6 +255,10 @@ namespace Ink_Canvas
         private dynamic ToggleSwitchInterceptSeewoFloatingWindow => FindXamlPart(SettingsWindow, nameof(ToggleSwitchInterceptSeewoFloatingWindow));
         private dynamic ToggleSwitchAutoSaveStrokesAtClear => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoSaveStrokesAtClear));
         private dynamic ToggleSwitchAutoClearWhenExitingWritingMode => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoClearWhenExitingWritingMode));
+        private dynamic ToggleSwitchNoClearStrokeOnSelectInPowerPoint => FindXamlPart(SettingsWindow, nameof(ToggleSwitchNoClearStrokeOnSelectInPowerPoint));
+        private dynamic ToggleSwitchShowStrokeOnSelectInPowerPoint => FindXamlPart(SettingsWindow, nameof(ToggleSwitchShowStrokeOnSelectInPowerPoint));
+        private dynamic RectangleAngleThresholdSlider => FindXamlPart(SettingsWindow, nameof(RectangleAngleThresholdSlider));
+        private dynamic RectangleEndpointThresholdSlider => FindXamlPart(SettingsWindow, nameof(RectangleEndpointThresholdSlider));
         private dynamic ToggleSwitchSaveScreenshotsInDateFolders => FindXamlPart(SettingsWindow, nameof(ToggleSwitchSaveScreenshotsInDateFolders));
         private dynamic ToggleSwitchAutoSaveStrokesAtScreenshot => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoSaveStrokesAtScreenshot));
         private dynamic ToggleSwitchCopyScreenshotToClipboard => FindXamlPart(SettingsWindow, nameof(ToggleSwitchCopyScreenshotToClipboard));

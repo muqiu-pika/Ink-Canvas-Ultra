@@ -429,6 +429,16 @@ namespace Ink_Canvas
                 {
                     ToggleSwitchEnableTwoFingerGestureInPresentationMode.IsOn = false;
                 }
+                // PPT 选择相关的两个开关（此前只有读取方，没有回显）
+                if (ToggleSwitchNoClearStrokeOnSelectInPowerPoint != null)
+                    ToggleSwitchNoClearStrokeOnSelectInPowerPoint.IsOn = Settings.PowerPointSettings.IsNoClearStrokeOnSelectWhenInPowerPoint;
+                if (ToggleSwitchShowStrokeOnSelectInPowerPoint != null)
+                    ToggleSwitchShowStrokeOnSelectInPowerPoint.IsOn = Settings.PowerPointSettings.IsShowStrokeOnSelectInPowerPoint;
+                // 四边形识别阈值（此前只能吃默认值）
+                if (RectangleAngleThresholdSlider != null)
+                    RectangleAngleThresholdSlider.Value = Settings.InkToShape.RectangleAngleThreshold;
+                if (RectangleEndpointThresholdSlider != null)
+                    RectangleEndpointThresholdSlider.Value = Settings.InkToShape.RectangleEndpointThreshold;
                 if (Settings.PowerPointSettings.IsEnableFingerGestureSlideShowControl)
                 {
                     ToggleSwitchEnableFingerGestureSlideShowControl.IsOn = true;

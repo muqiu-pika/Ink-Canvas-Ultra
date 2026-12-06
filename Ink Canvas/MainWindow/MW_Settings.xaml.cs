@@ -560,6 +560,26 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchAutoClearWhenExitingWritingMode_Toggled), sender, e);
         }
 
+        private void ToggleSwitchNoClearStrokeOnSelectInPowerPoint_Toggled(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(ToggleSwitchNoClearStrokeOnSelectInPowerPoint_Toggled), sender, e);
+        }
+
+        private void ToggleSwitchShowStrokeOnSelectInPowerPoint_Toggled(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(ToggleSwitchShowStrokeOnSelectInPowerPoint_Toggled), sender, e);
+        }
+
+        private void RectangleAngleThresholdSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            InvokeMainWindowHandler(nameof(RectangleAngleThresholdSlider_ValueChanged), sender, e);
+        }
+
+        private void RectangleEndpointThresholdSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            InvokeMainWindowHandler(nameof(RectangleEndpointThresholdSlider_ValueChanged), sender, e);
+        }
+
         private void ToggleSwitchAutoSaveStrokesAtScreenshot_Toggled(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(ToggleSwitchAutoSaveStrokesAtScreenshot_Toggled), sender, e);

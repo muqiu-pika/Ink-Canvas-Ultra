@@ -1630,6 +1630,50 @@
                                     <TextBlock Margin="0,0,14,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource PopupWindowForeground}" Text="启用四边形识别" />
 
                                 </ikw:SimpleStackPanel>
+                                  <StackPanel Orientation="Horizontal">
+
+                                      <Slider
+
+                                          x:Name="RectangleAngleThresholdSlider"
+
+                                          Width="330"
+
+                                          ui:ControlHelper.Header="四边形识别角度容差（度）"
+
+                                          Maximum="45"
+
+                                          Minimum="3"
+
+                                          ValueChanged="RectangleAngleThresholdSlider_ValueChanged"
+
+                                          Value="15" />
+
+                                      <TextBlock Width="40" Margin="10,0,0,8" HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="14" Text="{Binding Value, ElementName=RectangleAngleThresholdSlider, StringFormat={}{0:F0}°}" />
+
+                                  </StackPanel>
+
+                                  <StackPanel Orientation="Horizontal">
+
+                                      <Slider
+
+                                          x:Name="RectangleEndpointThresholdSlider"
+
+                                          Width="330"
+
+                                          ui:ControlHelper.Header="四边形端点吸附距离"
+
+                                          Maximum="100"
+
+                                          Minimum="5"
+
+                                          ValueChanged="RectangleEndpointThresholdSlider_ValueChanged"
+
+                                          Value="30" />
+
+                                      <TextBlock Width="40" Margin="10,0,0,8" HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="14" Text="{Binding Value, ElementName=RectangleEndpointThresholdSlider, StringFormat={}{0:F0}px}" />
+
+                                  </StackPanel>
+
 
                                 <ikw:SimpleStackPanel Orientation="Horizontal">
 
@@ -2851,6 +2895,74 @@
                                         Foreground="{DynamicResource PopupWindowForeground}"
 
                                         Text="允许幻灯片模式下的双指手势" />
+
+                                <ikw:SimpleStackPanel HorizontalAlignment="Left" Orientation="Horizontal">
+
+                                    <ikw:SimpleStackPanel Width="50">
+
+                                        <ui:ToggleSwitch
+
+                                            Name="ToggleSwitchNoClearStrokeOnSelectInPowerPoint"
+
+                                            FontWeight="Bold"
+
+                                            IsOn="True"
+
+                                            OffContent="关"
+
+                                            OnContent="开"
+
+                                            Toggled="ToggleSwitchNoClearStrokeOnSelectInPowerPoint_Toggled" />
+
+                                    </ikw:SimpleStackPanel>
+
+                                    <TextBlock
+
+                                        Margin="0,0,14,0"
+
+                                        VerticalAlignment="Center"
+
+                                        FontSize="14"
+
+                                        Foreground="{DynamicResource PopupWindowForeground}"
+
+                                        Text="PPT 中选择时不自动清空墨迹" />
+
+                                </ikw:SimpleStackPanel>
+
+                                <ikw:SimpleStackPanel HorizontalAlignment="Left" Orientation="Horizontal">
+
+                                    <ikw:SimpleStackPanel Width="50">
+
+                                        <ui:ToggleSwitch
+
+                                            Name="ToggleSwitchShowStrokeOnSelectInPowerPoint"
+
+                                            FontWeight="Bold"
+
+                                            IsOn="False"
+
+                                            OffContent="关"
+
+                                            OnContent="开"
+
+                                            Toggled="ToggleSwitchShowStrokeOnSelectInPowerPoint_Toggled" />
+
+                                    </ikw:SimpleStackPanel>
+
+                                    <TextBlock
+
+                                        Margin="0,0,14,0"
+
+                                        VerticalAlignment="Center"
+
+                                        FontSize="14"
+
+                                        Foreground="{DynamicResource PopupWindowForeground}"
+
+                                        Text="PPT 中选择时仍显示墨迹" />
+
+                                </ikw:SimpleStackPanel>
 
                                 </ikw:SimpleStackPanel>
 
