@@ -63,6 +63,10 @@ namespace Ink_Canvas
         {
             if (_canvasPreviewAttached || inkCanvas == null) return;
             inkCanvas.RenderTransform = _canvasPreviewTransform;
+            // 控制点层与画布共用同一个变换：否则双指手势期间
+            // e.GetPosition(inkCanvas) 返回逆变换后的坐标，而 Canvas.SetLeft/SetTop 用的是
+            // 未变换的 ArcHandlesCanvas 坐标，两者错位 → 控制点命中判定失败、拖不动。
+            ArcHandlesCanvas.RenderTransform = _canvasPreviewTransform;
             _canvasPreviewTransform.Matrix = _canvasPreviewMatrix;
             _canvasPreviewAttached = true;
         }
@@ -178,6 +182,10 @@ namespace Ink_Canvas
             {
                 TransformStrokesOffline(matrix, widthScale);
                 ApplyCanvasMatrixToElements(matrix);
+                // 弧形控制点也必须跟着变换：曲线笔迹的几何被改写了，
+                // 而 _arcEdit 里的三个控制点与采样点若不跟着变，控制点就不再落在曲线上
+                // （控制点会与曲线错位，且继续拖动会按旧坐标重建出错的曲线）。
+                TransformArcHandles(matrix);
             }
             catch (Exception ex)
             {

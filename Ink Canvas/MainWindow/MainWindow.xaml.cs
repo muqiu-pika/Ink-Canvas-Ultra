@@ -64,6 +64,18 @@ namespace Ink_Canvas
             // 顿笔拉直：Stylus 会话事件 + 窗口 Preview 抬笔兜底（MW_InkStraighten.cs）
             InitializeInkStraighten();
 
+            // 弧形控制点：拖动与「按下=确认」全部挂在窗口级 Preview 阶段。
+            // 必须挂在 Window 上而不是 inkCanvas 上——三个控制点 Ellipse 是 inkCanvas 的兄弟而非后代，
+            // 挂在 inkCanvas 上的 Preview handler 对它们根本不触发（详见 MW_ArcHandles.cs）。
+            //
+            // 顺序说明：窗口级 Preview handler 按订阅顺序执行，且激光笔的 handler 会把事件标记
+            // Handled（隧道事件一旦 Handled，同级后续 handler 与整个冒泡阶段都会被跳过）。
+            // 弧形 handler 排在激光笔之后，这样开启激光笔时「按下=确认曲线」会被激光笔接管，
+            // 行为与「激光笔开启时输入全部归激光笔」一致。
+            // 拖动控制点不受影响：激光笔的 IsInInkCanvasArea 只认 inkCanvas/选区层，
+            // 命中控制点 Ellipse 时它会直接返回、不会标记 Handled，事件仍能到达 Ellipse。
+            InitializeArcHandles();
+
             // 墨迹选项色块的修改颜色交互：鼠标右键 / 触摸长按 → PenSlotEditRequested 事件
             // （由「自定义画笔颜色」插件响应；未安装插件时无人订阅，行为与旧版一致）
             InitializePenPaletteEditGestures();

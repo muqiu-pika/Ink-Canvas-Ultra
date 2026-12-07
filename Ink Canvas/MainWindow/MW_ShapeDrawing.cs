@@ -1713,11 +1713,10 @@ namespace Ink_Canvas
 
         private void inkCanvas_MouseDown(object sender, MouseButtonEventArgs e)
         {
-            // 弧形控制点显示期间，在控制点之外的任意位置按下 = 确认当前曲线，控制点收起。
-            // 松手后的短暂窗口内忽略：手写笔/触摸/鼠标抬起会补发 MouseDown，
-            // 而 PreviewMouseDown 里只 return 不设 Handled，事件会冒泡到这里；
-            // 若这里不一起屏蔽，刚松手的曲线仍会被当成「点外部确认」而彻底固定。
-            try { if (_arcEdit != null && _arcDraggingHandle < 0 && DateTime.UtcNow >= _arcIgnoreMouseUntil) HideArcHandles(); } catch { }
+            // 弧形控制点的「按下=确认曲线」统一由窗口级 Preview 处理
+            // （MW_ArcHandles.cs 的 Window_PreviewMouseDown_ArcHandles）：
+            // 窗口级是隧道的第一站，一定先于这里的冒泡处理触发，
+            // 控制点那时已经被收起（_arcEdit 变为 null），这里不必再重复处理。
             try
             {
                 UpdateInputActivityTimestamp();
