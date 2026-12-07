@@ -1334,6 +1334,12 @@ namespace Ink_Canvas
             }
             catch { }
 
+            // 切换前先把「待确认的弧」落定到当前画布。
+            // 必须早于 SaveStrokes（否则这一笔不会进本页基线）与 ClearStrokes
+            // （否则清屏中途的控制点收起会把曲线重新 Add 回正在被清空的画布，
+            //   那一笔就归属到了新页——表现为「曲线识别后没确认就切页，笔迹跑到别的页」）。
+            try { CommitPendingArcBeforeCanvasSwap(); } catch { }
+
             try
             {
                 _preSwitchStrokeSnapshot = inkCanvas?.Strokes != null
@@ -1697,6 +1703,19 @@ namespace Ink_Canvas
             {
             // 切换到鼠标模式时自动关闭激光笔，避免鼠标事件仍被激光笔拦截
             if (isLaserPointerEnabled) SetLaserPointerEnabled(false);
+
+            // 切换前先把「待确认的弧」落定到当前画布。
+            // 这一步必须发生在任何画布内容变化之前：弧线若仍处于「已识别未确认」状态，
+            // 切走时会被算到新页名下（表现为「曲线识别后没确认就切换，笔迹跑到别的页」）。
+            // 桌面模式（currentMode==0）也要落定：那里虽然不换页，但控制点会一直浮在画布上，
+            // 曲线本身则应当留在当前画布上（落定不会移动它，只是不再「待确认」）。
+            try { CommitPendingArcBeforeCanvasSwap(); } catch { }
+            if (currentMode != 0)
+            {
+                try { BeginBoardModeSwitch(); } catch { }
+                try { CancelInProgressStroke(); } catch { }
+            }
+
             if (inkCanvas.Strokes.Count > 0 && inkCanvas.Strokes.Count > Settings.Automation.MinimumAutomationStrokeNumber)
             {
                 if (BtnPPTSlideShowEnd.Visibility == Visibility.Visible) SavePPTScreenshot($"{pptName}/{previousSlideID}_{DateTime.Now:HH-mm-ss}");
@@ -1740,6 +1759,15 @@ namespace Ink_Canvas
 
             if (currentMode != 0)
             {
+                // 弧已在方法开头落定（BeginBoardModeSwitch）——切页/切模式时
+                // 待确认的曲线会先写回当前画布，再随 SaveStrokes 归入本页，
+                // 不会跑到别的页去。
+                //
+                // 这里【不】加 ClearStrokes：它会连 inkCanvas.Children 一起清空
+                // （白板页插入的照片、摄像头画面会被删掉），而且本方法也会被
+                // 「进入白板」的流程调用（ImageBlackboard_Click 末尾），
+                // 那时 currentMode==1，RestoreStrokes(true) 恢复的是桌面层，
+                // 会把刚恢复好的白板内容换掉。
                 SaveStrokes();
                 RestoreStrokes(true);
             }
@@ -2682,6 +2710,15 @@ namespace Ink_Canvas
 
         private void BtnHideInkCanvas_Click(object sender, RoutedEventArgs e)
         {
+            // 退出批注模式：先把「待确认的弧」落定到当前画布，否则切走时它会被算到新页名下。
+            // 桌面模式（currentMode==0）也要落定：那里不换页，但控制点会一直浮在画布上。
+            try { CommitPendingArcBeforeCanvasSwap(); } catch { }
+            if (currentMode != 0)
+            {
+                try { BeginBoardModeSwitch(); } catch { }
+                try { CancelInProgressStroke(); } catch { }
+            }
+
             if (Main_Grid.Background == Brushes.Transparent)
             {
                 Main_Grid.Background = new SolidColorBrush(StringToColor("#01FFFFFF"));
@@ -2749,6 +2786,11 @@ namespace Ink_Canvas
 
                 if (currentMode != 0)
                 {
+                    // 弧已在方法开头落定（BeginBoardModeSwitch）。
+                    // 注意：这里【不能】加 ClearStrokes —— 它会连 inkCanvas.Children 一起清空，
+                    // 白板页插入的照片与摄像头画面会被删掉；而且本方法也会被「进入白板」的流程
+                    // 调用（ImageBlackboard_Click 末尾），那时 currentMode==1，
+                    // RestoreStrokes(true) 恢复的是桌面层、不是白板页，会把白板内容换掉。
                     SaveStrokes();
                     RestoreStrokes(true);
                 }

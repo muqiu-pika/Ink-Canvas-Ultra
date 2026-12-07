@@ -950,6 +950,11 @@ namespace Ink_Canvas
                 _isPptSlideShowActive = true;
                 ResetTouchState();
 
+                // 进入放映前先把「待确认的弧」落定到当前画布：
+                // 弧线若还处于「已识别未确认」状态，放映会清空画布并切到别的页，
+                // 那一笔就会跑到别的页上。
+                try { CommitPendingArcBeforeCanvasSwap(); } catch { }
+
                 // 确保备份的笔迹是独立的，不会被后续操作影响
                 if (currentMode == 0 && inkCanvas.Strokes.Count > 0)
                 {
@@ -1194,6 +1199,10 @@ namespace Ink_Canvas
                 _isRestoringDesktopStrokesAfterPpt = true;
                 try
                 {
+                    // 退出放映前先把「待确认的弧」落定，否则清屏后它会被写进
+                    // 恢复出来的桌面墨迹里（笔迹跑到别的页/层）。
+                    try { CommitPendingArcBeforeCanvasSwap(); } catch { }
+
                     // Clear current PPT slide strokes before potentially restoring desktop strokes
                     ClearStrokes(true);
                     timeMachine.ClearStrokeHistory();
@@ -1488,6 +1497,12 @@ namespace Ink_Canvas
                     LogHelper.WriteLogToFile("PowerPoint Next Slide skipped: slideshow already ended", LogHelper.LogType.Trace);
                     return;
                 }
+                // 翻幻灯片前先把「待确认的弧」落定到当前画布：
+                // 弧线若还开着控制点，ClearStrokes 之后它会被写进【新】幻灯片的画布
+                // （表现为「曲线识别后没确认就翻页，笔迹跑到别的页」）。
+                // 必须早于下面的「缓存离开页笔迹」，这样弧线才会被算进它本来所属的那一页。
+                try { CommitPendingArcBeforeCanvasSwap(); } catch { }
+
                 // 画板模式下画布是白板墨迹（批注墨迹已由进入画板时的 SaveStrokes(true) 暂存到
                 // TimeMachineHistories[0]），不能把画布内容缓存为放映页笔迹，
                 // 否则白板墨迹会污染演示文稿的页笔迹缓存与自动截图。

@@ -91,10 +91,16 @@ namespace Ink_Canvas
 
                 if (Settings.InkToShape.IsInkToShapeEnabled && !Environment.Is64BitProcess)
                 {
+                    // 形状识别是收笔后异步投递的（Background 优先级）。若识别排队期间
+                    // 画布被换掉（切页/切模式），这一笔已经不属于当前画布了，
+                    // 此时再做形状转换会把结果写进【新】页——表现为「笔迹跑到别的页」。
+                    // 用画布代次号识别这种「画布已换」的情况，直接放弃本次识别。
+                    int canvasGeneration = _canvasGeneration;
                     void InkToShapeProcess()
                     {
                         try
                         {
+                            if (canvasGeneration != _canvasGeneration) return;
                             var currentStroke = e.Stroke;
                             if (Settings.Canvas.AutoStraightenLine && IsPotentialStraightLine(currentStroke))
                             {

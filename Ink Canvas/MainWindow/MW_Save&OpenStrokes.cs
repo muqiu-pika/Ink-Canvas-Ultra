@@ -884,6 +884,9 @@ namespace Ink_Canvas
                 string strokesPath = System.IO.Path.Combine(pageDir, "strokes.icstk");
                 string elementsPath = System.IO.Path.Combine(pageDir, "elements.xaml");
                 if (!File.Exists(strokesPath) && !File.Exists(elementsPath)) return;
+                // 从磁盘恢复页面内容前，先把「待确认的弧」落定到当前画布。
+                // 否则清屏时那条曲线会随画布一起被丢掉（用户刚画好、还没确认的曲线就消失了）。
+                try { CommitPendingArcBeforeCanvasSwap(); } catch { }
                 ClearStrokes(true);
                 timeMachine.ClearStrokeHistory();
                 // 恢复内容标记为 CodeInput：换页/进入白板时过渡窗口可能已开启，

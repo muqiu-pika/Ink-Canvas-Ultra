@@ -78,20 +78,38 @@ namespace Ink_Canvas
             // 清空前把预览层变换落定并归零，避免下一页继承上一页的累计矩阵
             ResetCanvasPreviewToIdentity();
 
-            _currentCommitType = CommitReason.ClearingCanvas;
-            if (isErasedByCode) _currentCommitType = CommitReason.CodeInput;
-            try { ResetTouchState(); } catch { }
-            isWaitUntilNextTouchDown = false;
-            inkCanvas.Strokes.Clear();
-            inkCanvas.Children.Clear();
+            // 清空期间禁止把弧线回写进画布：写进去的笔迹会被算到新页名下。
+            // 切页路径已由 CommitPendingArcBeforeCanvasSwap 提前把弧线落定到旧页。
+            _arcCanvasSwapInProgress = true;
+            // 画布代次 +1：排队中的异步形状识别据此发现自己已过期，直接放弃。
+            _canvasGeneration++;
+            try
+            {
+                _currentCommitType = CommitReason.ClearingCanvas;
+                if (isErasedByCode) _currentCommitType = CommitReason.CodeInput;
+                try { ResetTouchState(); } catch { }
+                isWaitUntilNextTouchDown = false;
+                inkCanvas.Strokes.Clear();
+                inkCanvas.Children.Clear();
 
-            // 激光笔轨迹属于纯视觉元素，清屏/翻页时必须一并清除，避免残留在下一页
-            try { ClearLaserTrails(); } catch { }
+                // 激光笔轨迹属于纯视觉元素，清屏/翻页时必须一并清除，避免残留在下一页
+                try { ClearLaserTrails(); } catch { }
 
-            currentCameraImage = null;
-            currentPhotoImage = null;
+                currentCameraImage = null;
+                currentPhotoImage = null;
+
+                // 擦除缓冲（ReplacedStroke / AddedStroke）是窗口级字段，累积的是「当前这一笔擦除」的笔画。
+            // 切页时必须清空：否则上一页的擦除记录会在新页的鼠标抬起时被提交，
+            // 把上一页的笔画写进新页的撤销栈。
+            ReplacedStroke = null;
+            AddedStroke = null;
 
             _currentCommitType = CommitReason.UserInput;
+            }
+            finally
+            {
+                _arcCanvasSwapInProgress = false;
+            }
         }
 
         private void RestoreStrokes(bool isBackupMain = false)
@@ -250,6 +268,10 @@ namespace Ink_Canvas
 
         private void BtnWhiteBoardDelete_Click(object sender, RoutedEventArgs e)
         {
+            // 删页前先把「待确认的弧」落定，否则它会在清屏途中被重新写回正在被清空的画布，
+            // 归属到删除后显示的那一页。
+            BeginBoardModeSwitch();
+            CancelInProgressStroke();
             ClearStrokes(true);
             if (CurrentWhiteboardIndex != WhiteboardTotalCount)
             {
