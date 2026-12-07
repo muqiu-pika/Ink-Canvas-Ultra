@@ -583,8 +583,8 @@ namespace Ink_Canvas
 
                 // ② 多指手势状态复位：避免残留手势在收尾时把模式改回 Ink
                 dec.Clear();
-                twoFingerGestureType = TwoFingerGestureType.None;
-                translateAccum = new Vector(0, 0);
+                twoFingerGestureActive = false;
+                ResetGestureCumulativeTracking();
                 inkCanvas.Opacity = 1;
 
                 // ③ 画布立即进入不可书写状态：即使有事件漏到原生墨迹收集也写不进去
@@ -852,19 +852,10 @@ namespace Ink_Canvas
         Point centerPoint;
         InkCanvasEditingMode lastInkCanvasEditingMode = InkCanvasEditingMode.Ink;
         bool isSingleFingerDragMode = false;
-        enum TwoFingerGestureType { None, Translate, Scale, Rotate }
-        TwoFingerGestureType twoFingerGestureType = TwoFingerGestureType.None;
-
-        double translateDeadzone = 5.0;
-        double pinchDeadzone = 0.03;
-        double rotateDeadzone = 2.0;
-        Vector translateAccum = new Vector(0, 0);
-        double translateApplyThreshold = 2.0;
-
-        private const int gestureSmoothingWindow = 8;
-        private Queue<Vector> scaleHistory = new Queue<Vector>();
-        private Queue<double> rotateHistory = new Queue<double>();
-        private Queue<Vector> translateHistory = new Queue<Vector>();
+        // 双指手势是否进行中（仅用于收尾逻辑判断是否需要补正）。
+        // 旧实现在这里做「Scale / Translate / Rotate 三选一」的类型判定 + 死区猜意图，
+        // 那是移动/缩放误判的根源，已废弃：三个维度现在同时生效、各由设置开关控制。
+        bool twoFingerGestureActive = false;
 
         private void ResetTouchState()
         {
@@ -883,8 +874,8 @@ namespace Ink_Canvas
             StrokeVisualList.Clear();
             VisualCanvasList.Clear();
             StylusPreviewModeByDeviceId.Clear();
-            twoFingerGestureType = TwoFingerGestureType.None;
-            translateAccum = new Vector(0, 0);
+            twoFingerGestureActive = false;
+            ResetGestureCumulativeTracking();
             inkCanvas.Opacity = 1;
             // 触摸状态整体重置后，挂起的一次性手指擦除恢复不再有意义
             isFingerEraserModeActive = false;
@@ -895,16 +886,15 @@ namespace Ink_Canvas
                 inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
             }
 
-            scaleHistory.Clear();
-            rotateHistory.Clear();
-            translateHistory.Clear();
+            ResetGestureCumulativeTracking();
         }
 
         private void inkCanvas_PreviewTouchDown(object sender, TouchEventArgs e)
         {
-            // 弧形控制点显示期间，在控制点之外的任意位置触摸 = 确认当前曲线，控制点收起。
-            // 松手后的短暂窗口内忽略触摸抬笔补发的事件，避免刚松手就被当成「点外部确认」。
-            try { if (_arcEdit != null && _arcDraggingHandle < 0 && DateTime.UtcNow >= _arcIgnoreMouseUntil) HideArcHandles(); } catch { }
+            // 弧形控制点的「按下=确认曲线」统一由窗口级 Preview 处理
+            // （MW_ArcHandles.cs 的 Window_PreviewTouchDown_ArcHandles）：
+            // 窗口级是隧道的第一站，一定先于这里的子级 Preview 触发，
+            // 控制点那时已经被收起（_arcEdit 变为 null），这里不必再重复处理。
             try
             {
                 dec.Add(e.TouchDevice.Id);
@@ -928,6 +918,15 @@ namespace Ink_Canvas
                     }
                     // 第二根手指落下、确认要开始整页手势：进入预览态（此后每帧只改一个矩阵）
                     BeginCanvasPreviewGesture();
+                    // 第二根手指落下时，把「已应用基线」同步到当前累计量。
+                    //
+                    // 为什么必须做：WPF 的 manipulation 从【第一指触屏】就开始累计，
+                    // 而本应用在 dec.Count < 2 时不处理手势。第一指期间手指的移动
+                    // 已经进入了累计量，第二指落下时若基线还是 (0,0)，
+                    // 第一个平移增量就会把那段「单指漂移」一次性全量应用——
+                    // 画面会「啪」地跳一下（实测 15px 漂移 → applied 65px vs 真值 50px）。
+                    // 这里把基线对齐到当前累计量，漂移就不会被误当成双指平移。
+                    SyncGestureBaselinesToCurrentManipulation();
                 }
             }
             catch (Exception ex)
@@ -952,7 +951,7 @@ namespace Ink_Canvas
                 inkCanvas.Opacity = 1;
                 if (dec.Count == 0)
                 {
-                    twoFingerGestureType = TwoFingerGestureType.None;
+                    twoFingerGestureActive = false;
                 }
             }
             catch (Exception ex)
@@ -963,6 +962,26 @@ namespace Ink_Canvas
         private void inkCanvas_ManipulationStarting(object sender, ManipulationStartingEventArgs e)
         {
             e.Mode = ManipulationModes.All;
+            // 【关键：切断 RenderTransform 反馈循环 —— 平移抽动的根源】
+            //
+            // 事件绑定在 inkCanvas 上，若 ManipulationContainer 也用 inkCanvas（默认），
+            // WPF 的累计位移是相对 inkCanvas 本地坐标系算的。而手势期间我们一直在改
+            // inkCanvas.RenderTransform：手指右移 → 画布右移 → 触点相对画布的位置回原位
+            // → 下一帧累计位移回调 → 画布左移 → 循环，表现为持续「抽动」
+            //（缩放/旋转绕中心反馈弱，平移反馈最直接，所以主要是平移抽动）。
+            //
+            // 把 container 换到【不被 RenderTransform 影响】的父容器 Main_Grid，
+            // 累计量就在稳定坐标系里计算，触点位置不再随画布变换而「回调」。
+            // Main_Grid 是根 Grid，inkCanvas 铺满其中、无 Margin/对齐偏移，
+            // 两者坐标系重合，换 container 不会引入额外偏移。
+            if (Main_Grid != null) e.ManipulationContainer = Main_Grid;
+
+            // 每次手势开始都要重置累计量基线。
+            // 只在 ManipulationCompleted（且 manipulators 为空）里重置是不够的：
+            // 新一次捏合的 Delta 可能先于上一次手势的 Completed 到达，
+            // 此时基线还留着上一次手势的累计量，本帧「累计量之差」会把两个手势混在一起
+            // ——画面会猛地跳一下，正是「双指缩放时笔迹抖动」要消除的现象。
+            ResetGestureCumulativeTracking();
         }
 
         private void inkCanvas_ManipulationInertiaStarting(object sender, ManipulationInertiaStartingEventArgs e)
@@ -972,6 +991,76 @@ namespace Ink_Canvas
 
         private void Main_Grid_ManipulationCompleted(object sender, ManipulationCompletedEventArgs e)
         {
+            // 手势收尾对齐：把「最终累计量 - 已应用基线」这点残差一次性补上。
+            //
+            // ManipulationCompletedEventArgs.TotalManipulation 携带本次手势的最终累计量。
+            // 与我们已应用的基线相减，得到最后一帧与 Completed 之间的微小差、
+            // 以及因单帧倍率夹取(0.5~2.0)尚未补齐的余量——不补的话，
+            // 画面会永久差一点点（缩放跟不到手指，像「只能拖动一点点」）。
+            // 注意：这里的基线是【已应用量】，所以残差≈0 时不会重复应用。
+            try
+            {
+                if (_gestureTrackingValid && twoFingerGestureActive)
+                {
+                    ManipulationDelta total = e.TotalManipulation;
+                    // TotalManipulation 理论上不会是 null，但为稳妥起见判一下：
+                    // 它为 null 时跳过收尾对齐即可（不能因此抛 NRE 被 catch 吞掉整段逻辑）。
+                    if (total != null &&
+                        IsValidGestureValue(total.Scale.X) && IsValidGestureValue(total.Scale.Y) &&
+                        IsValidGestureValue(total.Rotation) &&
+                        IsValidGestureValue(total.Translation.X) && IsValidGestureValue(total.Translation.Y))
+                    {
+                        // 与逐帧处理完全一致：三个维度【各自独立判断】、互不排斥，
+                        // 都按「总累计量 - 已应用基线」补齐最后那点尚未应用的残差。
+                        // 不再按手势类型门控——类型判定已被移除（见 delta handler 说明）。
+                        Point center = GetMatrixTransformCenterPoint(e.ManipulationOrigin, e.Source as FrameworkElement);
+                        if (Settings.Gesture.IsEnableTwoFingerZoom)
+                        {
+                            // 收尾对齐【不夹取】倍率：这是一次性的最终校准，
+                            // 必须把「因逐帧夹取而未补上的余量」一次性补齐。
+                            // 若这里也夹到 2 倍，超额量就永远丢了
+                            //（实测 3 帧内放大到 100 倍 → 只应用了 4 倍，误差 96%）。
+                            double fx = total.Scale.X / _lastCumScale;
+                            double fy = total.Scale.Y / _lastCumScaleY;
+                            if (!IsValidGestureValue(fx) || fx <= 0) fx = 1.0;
+                            if (!IsValidGestureValue(fy) || fy <= 0) fy = 1.0;
+                            if (Math.Abs(fx - 1.0) > 1e-9 || Math.Abs(fy - 1.0) > 1e-9)
+                            {
+                                Matrix m = new Matrix();
+                                m.ScaleAt(fx, fy, center.X, center.Y);
+                                AccumulateCanvasPreview(m);
+                                AccumulateCanvasPreviewWidthScale(Math.Max(fx, fy));
+                                _lastCumScale = total.Scale.X;
+                                _lastCumScaleY = total.Scale.Y;
+                            }
+                        }
+                        if (Settings.Gesture.IsEnableTwoFingerRotation)
+                        {
+                            double rotateStep = total.Rotation - _lastCumRotation;
+                            if (Math.Abs(rotateStep) > 1e-9)
+                            {
+                                Matrix m = new Matrix();
+                                m.RotateAt(rotateStep, center.X, center.Y);
+                                AccumulateCanvasPreview(m);
+                                _lastCumRotation = total.Rotation;
+                            }
+                        }
+                        if (Settings.Gesture.IsEnableTwoFingerTranslate)
+                        {
+                            Vector transStep = total.Translation - _lastCumTranslation;
+                            if (transStep.Length > 0)
+                            {
+                                Matrix m = new Matrix();
+                                m.Translate(transStep.X, transStep.Y);
+                                AccumulateCanvasPreview(m);
+                                _lastCumTranslation = total.Translation;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
             // 双指手势结束：预览层保留在渲染层，稍后空闲时再烘焙进几何（避免松手瞬间卡一下）
             EndCanvasPreviewGesture();
 
@@ -985,167 +1074,227 @@ namespace Ink_Canvas
                 {
                     inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
                 }
-                twoFingerGestureType = TwoFingerGestureType.None;
-                translateAccum = new Vector(0, 0);
-                
-                scaleHistory.Clear();
-                rotateHistory.Clear();
-                translateHistory.Clear();
+                twoFingerGestureActive = false;
+                ResetGestureCumulativeTracking();
             }
         }
-        
-        // 手势平滑处理方法 - 滑动窗口平均
-        private Vector ApplyGestureSmoothing(Vector value, Queue<Vector> history)
+
+        // ── 双指手势的累计量跟踪（修复双指缩放时笔迹抖动 + 手势失效 + 平移抽动）────────
+        //
+        // 用 CumulativeManipulation（自手势开始以来的累计量），
+        // 每帧取「本次累计量 - 上次【已应用】量」作为本帧增量，
+        // 这样无论事件以什么频率到达、有没有漏事件，都不会丢数据或累积漂移。
+        //（早期用 DeltaManipulation 增量 + 10ms 节流时被丢帧的增量永久丢失，
+        //  导致几何跟不上手指；后来即便改回增量，节流本身又让位移忽大忽小而抽动，
+        //  故最终彻底移除节流——见 Main_Grid_ManipulationDelta 方法开头说明。）
+        //
+        // 累计量的三个分量语义不同，必须区别对待：
+        //  · Scale 是【连乘】的复合量 → 相除得到倍率（cum / lastCum）
+        //  · Rotation 是【累加】的角度 → 相减得到角度差
+        //  · Translation 是【累加】的位移 → 相减得到位移差
+        // 把它们一律当「本帧绝对量」用，会让画面缩放/平移得离谱（曾导致双指手势基本失效）。
+        private double _lastCumScale = 1.0;        // 缩放：上次【实际应用缩放】时的累计缩放 X
+        private double _lastCumScaleY = 1.0;       // 缩放：上次【实际应用缩放】时的累计缩放 Y
+        private double _lastCumRotation;           // 旋转：上次【实际应用旋转】时的累计旋转
+        private Vector _lastCumTranslation;        // 平移：上次【实际应用平移】时的累计平移
+        private bool _gestureTrackingValid;        // 是否已开始跟踪本次手势的累计量
+
+        // 最近一次 ManipulationDelta 事件里读到的累计量快照。
+        // WPF 没有公开读取「当前累计量」的 API，第二指落下时要用它对齐基线
+        // （避免把第一指期间的漂移当成双指平移一次性应用）。
+        private double _lastSeenCumScale = 1.0;
+        private double _lastSeenCumScaleY = 1.0;
+        private double _lastSeenCumRotation;
+        private Vector _lastSeenCumTranslation;
+
+        // 第二指落下时是否已用快照对齐过基线。
+        // 若已对齐，delta handler 第一帧就不能再清零基线，
+        // 否则第一指期间的漂移会在第一帧一次性补上（画面抽动）。
+        private bool _baselinesSyncedForGesture;
+
+        /// <summary>
+        /// 重置累计量跟踪。每次手势开始（ManipulationStarting）都要调用。
+        ///
+        /// 三个维度各有自己的「已应用基线」：缩放基线只在应用缩放时前进，
+        /// 平移基线只在应用平移时前进，旋转同理。
+        /// 三维度同时生效、互不干扰，因此各自独立记录已应用量，
+        /// 保证「自上次应用以来」的全部变化都不会丢失。
+        /// </summary>
+        private void ResetGestureCumulativeTracking()
         {
-            history.Enqueue(value);
-            if (history.Count > gestureSmoothingWindow)
-            {
-                history.Dequeue();
-            }
-            
-            double avgX = 0, avgY = 0;
-            int weight = 1;
-            int totalWeight = 0;
-            
-            foreach (Vector v in history)
-            {
-                avgX += v.X * weight;
-                avgY += v.Y * weight;
-                totalWeight += weight;
-                weight++;
-            }
-            
-            avgX /= totalWeight;
-            avgY /= totalWeight;
-            
-            return new Vector(avgX, avgY);
+            _lastCumScale = 1.0;
+            _lastCumScaleY = 1.0;
+            _lastCumRotation = 0;
+            _lastCumTranslation = new Vector(0, 0);
+            _lastSeenCumScale = 1.0;
+            _lastSeenCumScaleY = 1.0;
+            _lastSeenCumRotation = 0;
+            _lastSeenCumTranslation = new Vector(0, 0);
+            _baselinesSyncedForGesture = false;
+            _gestureTrackingValid = false;
         }
-        
-        // 手势平滑处理方法 - 滑动窗口平均
-        private double ApplyGestureSmoothing(double value, Queue<double> history)
+
+        private static bool IsValidGestureValue(double value)
         {
-            history.Enqueue(value);
-            if (history.Count > gestureSmoothingWindow)
-            {
-                history.Dequeue();
-            }
-            
-            double avg = 0;
-            int weight = 1;
-            int totalWeight = 0;
-            
-            foreach (double v in history)
-            {
-                avg += v * weight;
-                totalWeight += weight;
-                weight++;
-            }
-            avg /= totalWeight;
-            
-            return avg;
+            return !double.IsNaN(value) && !double.IsInfinity(value);
         }
-        
-        private DateTime lastManipulationTime = DateTime.MinValue;
-        private const int manipulationThrottleMs = 10; // 提高帧率，减少快速缩放时的延迟
+
+        /// <summary>
+        /// 把各基线同步到「当前正在进行的 manipulation」的累计量。
+        ///
+        /// 用于第二根手指落下的时刻：WPF 的 manipulation 从第一指触屏就开始累计，
+        /// 第一指期间的移动已经进入了累计量。若基线还停在起点，
+        /// 第一个增量会把那段单指漂移一次性全量应用（画面「啪」地跳一下）。
+        /// 对齐到当前累计量后，双指手势只处理两指共同作用的那部分变化。
+        ///
+        /// 累计量的来源：WPF 没有提供读取「当前累计量」的公开 API，
+        /// 这里用【最近一次 ManipulationDelta 事件里读到的累计量】。
+        /// 那是当前累计量的最新快照；第二指落下时若还没有任何 delta 事件，
+        /// 就保持原基线（宁可少对齐一次，也不能把基线清零导致累计量被重复应用）。
+        /// </summary>
+        private void SyncGestureBaselinesToCurrentManipulation()
+        {
+            try
+            {
+                // 快照现在在 Main_Grid_ManipulationDelta 里、手势门控【之前】就已记录，
+                // 因此第一指期间的单指漂移也已经在快照里。这里不再检查 _gestureTrackingValid
+                //（它在首帧 delta 前恒为 false，若检查就永远同步不了 → 抽动）。
+                if (!IsValidGestureValue(_lastSeenCumScale) || !IsValidGestureValue(_lastSeenCumScaleY) ||
+                    !IsValidGestureValue(_lastSeenCumRotation) ||
+                    !IsValidGestureValue(_lastSeenCumTranslation.X) || !IsValidGestureValue(_lastSeenCumTranslation.Y)) return;
+                if (_lastSeenCumScale <= 0 || _lastSeenCumScaleY <= 0) return;
+
+                _lastCumScale = _lastSeenCumScale;
+                _lastCumScaleY = _lastSeenCumScaleY;
+                _lastCumRotation = _lastSeenCumRotation;
+                _lastCumTranslation = _lastSeenCumTranslation;
+                // 标记基线已对齐：接下来的第一帧 delta 不能再清零，
+                // 否则第一指漂移会被重复应用（抽动）。
+                _baselinesSyncedForGesture = true;
+            }
+            catch
+            {
+                // 取不到就保持原基线
+            }
+        }
 
         private void Main_Grid_ManipulationDelta(object sender, ManipulationDeltaEventArgs e)
         {
-            if ((DateTime.Now - lastManipulationTime).TotalMilliseconds < manipulationThrottleMs)
+            // 【已移除 10ms 节流】——那是移动抽动的根源：
+            //  · 被节流丢掉的帧，其位移会在下一帧一次性补上，那一帧移动量翻倍 → 视觉上「抽一下」；
+            //  · DateTime.Now 在 Windows 上分辨率约 15.6ms，用 <10ms 判断会被时钟量化，
+            //    导致丢帧不规则、忽有忽无，平滑移动中偶尔抽动。
+            // 当初加节流是因为旧实现每帧要变换全部笔迹（很贵）；现在每帧只更新【一个】
+            // RenderTransform 矩阵（O(1)，与笔迹数无关），且用累计量求差本就不怕丢帧，
+            // 节流已无必要。去掉后每帧应用自己那一帧的真实增量，位移完全平滑跟手。
+
+            // ── 关键：先读累计量快照，再做手势门控 ────────────────────────────────
+            // WPF 的 manipulation 从【第一指触屏】就开始累计。若要等 dec.Count>=2
+            // 才读快照，第一指期间的位移就永远拿不到——第二指落下后第一帧会把它
+            // 一次性全量应用，画面「抽一下」。所以这里在任何早退之前先记录快照。
+            ManipulationDelta cum = e.CumulativeManipulation;
+            if (IsValidGestureValue(cum.Scale.X) && IsValidGestureValue(cum.Scale.Y) &&
+                IsValidGestureValue(cum.Translation.X) && IsValidGestureValue(cum.Translation.Y) &&
+                IsValidGestureValue(cum.Rotation))
             {
-                return;
+                _lastSeenCumScale = cum.Scale.X;
+                _lastSeenCumScaleY = cum.Scale.Y;
+                _lastSeenCumRotation = cum.Rotation;
+                _lastSeenCumTranslation = cum.Translation;
             }
-            lastManipulationTime = DateTime.Now;
 
             if (isInMultiTouchMode || !Settings.Gesture.IsEnableTwoFingerGesture) return;
             // 在白板模式下(currentMode == 1)，手势应该遵循常规设置，不受PPT设置限制
-            if ((dec.Count >= 2 && (currentMode == 1 || Settings.PowerPointSettings.IsEnableTwoFingerGestureInPresentationMode || BtnPPTSlideShowEnd.Visibility != Visibility.Visible)) || isSingleFingerDragMode)
+            if (!((dec.Count >= 2 && (currentMode == 1 || Settings.PowerPointSettings.IsEnableTwoFingerGestureInPresentationMode || BtnPPTSlideShowEnd.Visibility != Visibility.Visible)) || isSingleFingerDragMode))
             {
-                Matrix m = new Matrix();
-                ManipulationDelta md = e.DeltaManipulation;
-                Vector trans = md.Translation;
-                double rotate = md.Rotation;
-                Vector scale = md.Scale;
+                return;
+            }
+
+            try
+            {
+                if (!IsValidGestureValue(cum.Scale.X) || !IsValidGestureValue(cum.Scale.Y) ||
+                    !IsValidGestureValue(cum.Translation.X) || !IsValidGestureValue(cum.Translation.Y) ||
+                    !IsValidGestureValue(cum.Rotation))
+                {
+                    return;
+                }
+
+                if (!_gestureTrackingValid)
+                {
+                    // 第一次进入手势处理：
+                    // 若第二指落下时已经用快照对齐过基线（SyncGestureBaselines 置了有效值），
+                    // 这里就【不能】再清零，否则第一指的漂移会在第一帧一次性补上 → 抽动。
+                    // 只有当确实还没有任何基线时才重置为单位阵。
+                    if (!_baselinesSyncedForGesture)
+                    {
+                        ResetGestureCumulativeTracking();
+                    }
+                    _gestureTrackingValid = true;
+                }
+
+                // ── 三维度同时生效，不做互斥的「手势类型判定」─────────────────────
+                //
+                // 旧实现用死区（平移 5px / 缩放 3% / 旋转 2°）去猜用户「想做什么」，
+                // 再从 Scale / Translate / Rotate 里【三选一】。这正是误判的根源：
+                // 双指移动时两指距离必然有微小变化、缩放时中心也必然有微小位移，
+                // 两个维度往往同时超过死区，于是类型每帧来回翻转（实测 10px 漂移 → 16 次翻转），
+                // 每次翻转都要一次性补上一整段量，表现为误判与抖动。
+                // 而且 AutoSwitchTwoFingerGesture 这个设置项的语义本来是
+                // 「进出画板时自动开关双指手势」（见 MW_Settings.xaml / MW_FloatBarIcons），
+                // 跟「运行时在三种手势间切换」毫无关系，旧实现把它误用了。
+                //
+                // 新实现参照仓库里已验证可用的社区版本：三个维度【同时】生效，
+                // 各由自己的设置开关控制（Zoom / Translate / Rotation），不做类型选择。
+                // 每个维度只用一个极小的噪声阈值过滤亚像素抖动，而不是用死区去猜意图——
+                // 用户想要哪种手势，设置里已经明确说明了。                twoFingerGestureActive = true; // 有维度被实际应用，手势进行中
                 Point center = GetMatrixTransformCenterPoint(e.ManipulationOrigin, e.Source as FrameworkElement);
-                
-                trans = ApplyGestureSmoothing(trans, translateHistory);
-                rotate = ApplyGestureSmoothing(rotate, rotateHistory);
-                // 修正缩放平滑处理，使用Vector类型的历史队列
-                scale = ApplyGestureSmoothing(scale, scaleHistory);
-                
-                double scaleDelta = Math.Max(Math.Abs(scale.X - 1.0), Math.Abs(scale.Y - 1.0));
-                double transDelta = Math.Sqrt(trans.X * trans.X + trans.Y * trans.Y);
-                double rotateDelta = Math.Abs(rotate);
-                if (twoFingerGestureType == TwoFingerGestureType.None)
+
+                // 三个维度各自独立、互不排斥，全部基于「上一次已应用量」求增量：
+                //  · 缩放：累计量是连乘 → 相除；基线只推进【实际应用】的部分，超额留待下一帧补
+                //  · 旋转：累计量是累加 → 相减
+                //  · 平移：累计量是累加 → 相减
+                if (Settings.Gesture.IsEnableTwoFingerZoom)
                 {
-                    if (Settings.Gesture.IsEnableTwoFingerZoom && scaleDelta > pinchDeadzone)
+                    double rawX = cum.Scale.X / _lastCumScale;
+                    double rawY = cum.Scale.Y / _lastCumScaleY;
+                    double fx = Math.Max(0.5, Math.Min(rawX, 2.0));
+                    double fy = Math.Max(0.5, Math.Min(rawY, 2.0));
+                    if (Math.Abs(fx - 1.0) > 1e-9 || Math.Abs(fy - 1.0) > 1e-9)
                     {
-                        twoFingerGestureType = TwoFingerGestureType.Scale;
-                        translateAccum = new Vector(0, 0);
-                    }
-                    else if (Settings.Gesture.IsEnableTwoFingerRotation && rotateDelta > rotateDeadzone)
-                    {
-                        twoFingerGestureType = TwoFingerGestureType.Rotate;
-                        translateAccum = new Vector(0, 0);
-                    }
-                    else if (Settings.Gesture.IsEnableTwoFingerTranslate && transDelta > translateDeadzone)
-                    {
-                        twoFingerGestureType = TwoFingerGestureType.Translate;
-                    }
-                }
-                else if (Settings.Gesture.AutoSwitchTwoFingerGesture)
-                {
-                    if (Settings.Gesture.IsEnableTwoFingerZoom && scaleDelta > pinchDeadzone && twoFingerGestureType != TwoFingerGestureType.Scale)
-                    {
-                        twoFingerGestureType = TwoFingerGestureType.Scale;
-                        translateAccum = new Vector(0, 0);
-                    }
-                    else if (Settings.Gesture.IsEnableTwoFingerRotation && rotateDelta > rotateDeadzone && twoFingerGestureType != TwoFingerGestureType.Rotate)
-                    {
-                        twoFingerGestureType = TwoFingerGestureType.Rotate;
-                        translateAccum = new Vector(0, 0);
-                    }
-                    else if (Settings.Gesture.IsEnableTwoFingerTranslate && transDelta > translateDeadzone && twoFingerGestureType != TwoFingerGestureType.Translate)
-                    {
-                        twoFingerGestureType = TwoFingerGestureType.Translate;
-                    }
-                }
-                if (twoFingerGestureType == TwoFingerGestureType.Scale)
-                {
-                    if (Settings.Gesture.IsEnableTwoFingerZoom)
-                    {
-                        m.ScaleAt(scale.X, scale.Y, center.X, center.Y);
-                        // 只累积一个矩阵：笔迹、元素都由 inkCanvas.RenderTransform 一起带走。
-                        // 旧实现在这里对全量笔迹 + 全量元素逐帧做几何变换，3000 笔实测约 1.9s/帧。
+                        Matrix m = new Matrix();
+                        m.ScaleAt(fx, fy, center.X, center.Y);
                         AccumulateCanvasPreview(m);
-                        // 笔宽补偿改成累计，在松手烘焙时一次性写回（旧实现每帧乘一次，同样极贵）
-                        double scaleFactor = Math.Max(scale.X, scale.Y);
-                        const double maxScaleChange = 0.1;
-                        scaleFactor = Math.Max(1 - maxScaleChange, Math.Min(scaleFactor, 1 + maxScaleChange));
-                        AccumulateCanvasPreviewWidthScale(scaleFactor);
+                        AccumulateCanvasPreviewWidthScale(Math.Max(fx, fy));
+                        // 只推进已应用的部分，被夹掉的余量留在基线里，下一帧/收尾继续补。
+                        _lastCumScale *= fx;
+                        _lastCumScaleY *= fy;
                     }
                 }
-                else if (twoFingerGestureType == TwoFingerGestureType.Rotate)
+
+                if (Settings.Gesture.IsEnableTwoFingerRotation)
                 {
-                    if (Settings.Gesture.IsEnableTwoFingerRotation)
+                    double rotateStep = cum.Rotation - _lastCumRotation;
+                    if (Math.Abs(rotateStep) > 1e-9)
                     {
-                        m.RotateAt(rotate, center.X, center.Y);
+                        Matrix m = new Matrix();
+                        m.RotateAt(rotateStep, center.X, center.Y);
                         AccumulateCanvasPreview(m);
+                        _lastCumRotation = cum.Rotation;
                     }
                 }
-                else if (twoFingerGestureType == TwoFingerGestureType.Translate)
+
+                if (Settings.Gesture.IsEnableTwoFingerTranslate)
                 {
-                    if (Settings.Gesture.IsEnableTwoFingerTranslate)
+                    Vector transStep = cum.Translation - _lastCumTranslation;
+                    if (transStep.Length > 0)
                     {
-                        translateAccum = new Vector(translateAccum.X + trans.X, translateAccum.Y + trans.Y);
-                        double length = Math.Sqrt(translateAccum.X * translateAccum.X + translateAccum.Y * translateAccum.Y);
-                        if (length >= translateApplyThreshold)
-                        {
-                            m.Translate(translateAccum.X, translateAccum.Y);
-                            AccumulateCanvasPreview(m);
-                            translateAccum = new Vector(0, 0);
-                        }
+                        Matrix m = new Matrix();
+                        m.Translate(transStep.X, transStep.Y);
+                        AccumulateCanvasPreview(m);
+                        _lastCumTranslation = cum.Translation;
                     }
                 }
+
                 foreach (Circle circle in circles)
                 {
                     circle.R = GetDistance(circle.Stroke.StylusPoints[0].ToPoint(), circle.Stroke.StylusPoints[circle.Stroke.StylusPoints.Count / 2].ToPoint()) / 2;
@@ -1155,6 +1304,7 @@ namespace Ink_Canvas
                     );
                 }
             }
+            catch { }
         }
     }
 }

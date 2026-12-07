@@ -1467,8 +1467,8 @@ namespace Ink_Canvas
                 isMouseDown = false;
                 isInMultiTouchMode = Settings.Gesture?.IsEnableMultiTouchMode ?? false;
                 isSingleFingerDragMode = false;
-                twoFingerGestureType = TwoFingerGestureType.None;
-                translateAccum = new Vector(0, 0);
+                twoFingerGestureActive = false;
+                ResetGestureCumulativeTracking();
                 dec.Clear();
             }
             catch (Exception ex)

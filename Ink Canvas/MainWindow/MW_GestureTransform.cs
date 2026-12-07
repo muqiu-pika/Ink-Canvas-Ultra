@@ -47,10 +47,13 @@ namespace Ink_Canvas
         private bool _canvasPreviewGestureActive;
 
         /// <summary>
-        /// 单帧内对同一笔累计"笔宽缩放"上限。旧实现每帧最多乘 1.1，
-        /// 这里保持同样的手感上限，避免一次长手势把笔迹放得过粗。
+        /// 一次手势内「笔宽缩放」的累计上限（几何累计缩放的同一上限）。
+        ///
+        /// 笔宽必须与几何用同一个上限：几何允许缩到 40 倍，若笔宽仍卡在 4 倍，
+        /// 超过 4 倍的捏合后笔画的粗细比例就与几何脱节（看起来笔迹变形）。
+        /// 两者同区间，笔迹的粗细比才能始终跟随缩放。
         /// </summary>
-        private const double CanvasPreviewMaxWidthScalePerGesture = 4.0;
+        private const double CanvasPreviewMaxWidthScalePerGesture = 40.0;
 
         private DispatcherTimer _canvasPreviewFlushTimer;
 
