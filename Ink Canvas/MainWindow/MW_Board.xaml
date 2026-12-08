@@ -3205,14 +3205,14 @@
 
                                 x:Name="BoardBorderDrawShapeScaleHost"
 
-                                Margin="-170,-237,-80,58">
+                                Margin="-170,-230,-80,58">
 
                                 <Border.RenderTransform>
 
                                     <TransformGroup>
-                                        <TranslateTransform X="-170" Y="-237" />
+                                        <TranslateTransform X="-170" Y="-230" />
                                         <ScaleTransform x:Name="BoardBorderDrawShapeScaleTransform" ScaleX="1" ScaleY="1" />
-                                        <TranslateTransform X="170" Y="237" />
+                                        <TranslateTransform X="170" Y="230" />
                                     </TransformGroup>
 
                                 </Border.RenderTransform>
@@ -4301,7 +4301,7 @@
 
                                     Name="BoardBorderTools"
 
-                                    Margin="-160,-290,-80,60"
+                                    Margin="-160,-284,-80,54"
 
                                     Background="{DynamicResource BoardBarBackground}"
 

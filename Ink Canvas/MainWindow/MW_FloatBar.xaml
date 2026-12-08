@@ -2217,14 +2217,14 @@
 
                                     x:Name="BorderDrawShapeScaleHost"
 
-                                    Margin="-170,-236,-80,28">
+                                    Margin="-170,-229,-80,28">
 
                                     <Border.RenderTransform>
 
                                         <TransformGroup>
-                                            <TranslateTransform X="-170" Y="-236" />
+                                            <TranslateTransform X="-170" Y="-229" />
                                             <ScaleTransform x:Name="BorderDrawShapeScaleTransform" ScaleX="1" ScaleY="1" />
-                                            <TranslateTransform X="170" Y="236" />
+                                            <TranslateTransform X="170" Y="229" />
                                         </TransformGroup>
 
                                     </Border.RenderTransform>
@@ -3385,7 +3385,7 @@
 
                                     Name="BorderTools"
 
-                                    Margin="-120,-260,-40,40"
+                                    Margin="-120,-260,-40,35"
 
                                     VerticalAlignment="Bottom"
 
@@ -4015,6 +4015,11 @@
                                             </StackPanel>
 
                                         </ikw:SimpleStackPanel>
+
+                                        <!-- 底部填充 5px：配合 Margin.Bottom 40→35，
+                                             让窗口向下延伸与图形/墨迹面板底边对齐，
+                                             同时因 VerticalAlignment=Bottom，内容位置保持不变 -->
+                                        <Border Height="5" Background="Transparent" IsHitTestVisible="False" />
 
                                     </ikw:SimpleStackPanel>
 
