@@ -651,7 +651,13 @@ namespace Ink_Canvas
             // 宁可略宽也不要压住最右一列图标。
             if (labelColumn <= 0) labelColumn = 42;
 
-            return contentWidth + labelColumn + borderThickness;
+            // 顶部标题栏需要额外宽度：标题「第一行长按以保持选中」+ 左侧拖柄 + 右侧两个图标，
+            // 之前只按「图标槽 + 标签列」测宽，没算标题栏，导致标题被 TextTrimming 截断显示不全。
+            // 补一段固定宽度给标题栏。这里的宽度补偿是「右缘固定、左缘伸缩」（见调用处 deltaWidth），
+            // 所以加宽后面板向左延伸、右缘不动，标题显示完整且不会被窗口右边界裁切。
+            const double titleBarExtraWidth = 20;
+
+            return contentWidth + labelColumn + borderThickness + titleBarExtraWidth;
         }
 
         /// <summary>从图标槽 Viewbox 向上找到「* : 图标区 | Auto : 竖排标签」那个 Grid。</summary>
