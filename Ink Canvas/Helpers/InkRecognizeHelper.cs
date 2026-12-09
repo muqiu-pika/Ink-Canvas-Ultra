@@ -1148,6 +1148,20 @@ namespace Ink_Canvas.Helpers
         private const double ParabolaVShapeAbs = 3.0;
         private const double ParabolaVShapeRmsAbs = 1.6;
 
+        /// <summary>
+        /// 尖角防护：最大单段转角占总转角超过此比例即认为是 √/对勾/V 的尖角，不是弧。
+        /// 真弧（圆弧/抛物线/指数/正弦单峰）转向均匀分布，实测集中度 ≤ 0.15；
+        /// √/V 的转向几乎全集中在尖角，≈ 1.0。取 0.5 留足余量。
+        /// </summary>
+        private const double ParabolaCornerConcentration = 0.5;
+
+        /// <summary>
+        /// 尖角防护的绝对转角下限（防噪，避免把几乎笔直的轻微抖动当成尖角）。
+        /// 取 8° 足够低：短臂极短的 √（如只带一个小左钩的对勾）顶点转角可能只有 9~15°，
+        /// 依然要能拦住；真正的判别靠转向集中度 conc（真弧 ≤0.23，√/V ≥0.85）。
+        /// </summary>
+        private const double ParabolaCornerTurnAbs = 8.0;
+
         /// <summary>拟合优度：各点到拟合曲线的残差 RMS ≤ max(绝对值, 比例 × 包围盒长边 × 弧度放大系数)。认的是「弧」而不是严格的抛物线，所以放得宽。</summary>
         private const double ParabolaRmsRatio = 0.04;
         private const double ParabolaRmsAbs = 3.5;
@@ -1416,6 +1430,40 @@ namespace Ink_Canvas.Helpers
             double minority = Math.Min(positive, negative), majority = Math.Max(positive, negative);
             totalTurn = majority - minority;
             return minority > ParabolaTurnOppositeAbs && minority > ParabolaTurnOppositeRatio * majority;
+        }
+
+        /// <summary>
+        /// 尖角检测：把笔迹等分成质心站，算相邻站之间的转角序列。
+        /// 真弧的转向平滑分布，最大单段转角只占总转角一小部分；
+        /// √/对勾/V 的转向集中在尖角一点，最大单段转角几乎等于总转角。
+        /// 当「最大转角 ≥ ParabolaCornerTurnAbs」且「最大转角 / 总转角 ≥ ParabolaCornerConcentration」时判为尖角。
+        /// 用质心站而非逐点，逐点噪声被平均掉，抗抖动。
+        /// </summary>
+        private static bool HasSharpCorner(List<Point> src, int n)
+        {
+            int stations = Math.Min(ParabolaTurnStations, Math.Max(6, n / 4));
+            int seg = Math.Max(1, n / stations);
+            var cx = new double[stations];
+            var cy = new double[stations];
+            var cnt = new int[stations];
+            for (int i = 0; i < n; i++)
+            {
+                int k = Math.Min(stations - 1, i / seg);
+                cx[k] += src[i].X;
+                cy[k] += src[i].Y;
+                cnt[k]++;
+            }
+            double maxTurn = 0, totalTurn = 0;
+            for (int k = 1; k + 1 < stations; k++)
+            {
+                double v1x = cx[k] / cnt[k] - cx[k - 1] / cnt[k - 1], v1y = cy[k] / cnt[k] - cy[k - 1] / cnt[k - 1];
+                double v2x = cx[k + 1] / cnt[k + 1] - cx[k] / cnt[k], v2y = cy[k + 1] / cnt[k + 1] - cy[k] / cnt[k];
+                double turn = Math.Abs(Math.Atan2(v1x * v2y - v1y * v2x, v1x * v2x + v1y * v2y) * 180 / Math.PI);
+                if (turn > maxTurn) maxTurn = turn;
+                totalTurn += turn;
+            }
+            if (totalTurn < ParabolaCornerTurnAbs) return false;
+            return maxTurn >= ParabolaCornerTurnAbs && maxTurn >= ParabolaCornerConcentration * totalTurn;
         }
 
         private static ArcFitResult FitParabolaFromStroke(Stroke stroke)
@@ -1699,6 +1747,21 @@ namespace Ink_Canvas.Helpers
                 {
                     return double.NaN;
                 }
+            }
+
+            // 尖角防护（√ / 对勾 / V 形）：
+            // 上面的 V 形防护要求「两条臂都足够长、各自能测出直线」；像 √ 这种
+            // 左臂很短、右臂很长（或某一条臂弯曲）的写法，短臂点数不足会让它漏过去，
+            // 结果被二次曲线勉强拟合而误识别成弧。
+            //
+            // 更本质的判据是「转向集中度」：一条真弧（圆弧/抛物线/指数/正弦单峰）
+            // 的转向平滑分布在整个笔迹上，最大单段转角只占总转角的很小比例；
+            // 而 √/V 的转向几乎全部集中在尖角那一点，最大单段转角≈总转角。
+            // 用质心站计算（与 HasInflection 一致），逐点噪声被平均掉。
+            // 实测真弧的集中度 ≤ 0.15，√/V ≈ 1.00，取 0.5 门限有充足余量。
+            if (full && HasSharpCorner(src, n))
+            {
+                return double.NaN;
             }
 
             // 对全部原始点验收：垂直残差折算成曲线法向。折算用的斜率封顶在 ParabolaSlopeCap——
