@@ -381,6 +381,12 @@ namespace Ink_Canvas
 
         internal bool IsSelectionPreviewActive => _selectionPreviewActive;
 
+        /// <summary>选择交互开始前先同步落定选择预览，避免带着抬起状态进入新的选区操作。</summary>
+        private void EnsureSelectionPreviewCommitted()
+        {
+            if (_selectionPreviewActive) CommitSelectionPreview();
+        }
+
         /// <summary>手势期间选区包围盒：预览中返回"基础包围盒经矩阵变换后"的结果。</summary>
         private Rect CurrentSelectionBounds()
         {
@@ -399,6 +405,7 @@ namespace Ink_Canvas
         private bool BeginSelectionPreviewForGesture()
         {
             if (_selectionPreviewActive) return true;
+            if (_canvasPreviewDirty) FlushCanvasTransformToStrokes();
             StrokeCollection selected = inkCanvas.GetSelectedStrokes();
             if (selected == null || selected.Count == 0) return false;
 
@@ -418,13 +425,24 @@ namespace Ink_Canvas
             if (selected == null) selected = inkCanvas.GetSelectedStrokes();
             if (selected.Count == 0) return;
 
+            // 与 SelectionChanged 共用同一套可视化树抑制逻辑，避免反射私有字段在
+            // 不同 .NET/WPF 版本下失效，或只隐藏视觉但仍参与逐笔几何计算。
+            HideInkCanvasNativeSelectionAdorner();
+
             try
             {
                 _selectionPreviewBaseBounds = selected.GetBounds();
                 _selectionPreviewMatrix = Matrix.Identity;
+                _selectionPreviewWidthScale = 1.0;
 
                 // 记录原始顺序与起始点（撤销用），此时仍是连续内存，代价与选中数成正比
-                _selectionPreviewOrder = new StrokeCollection(inkCanvas.Strokes);
+                // 不能直接持有 InkCanvas.Strokes：移除选中笔迹时它会被同一实例修改，
+                // 导致“原始顺序”快照被就地改写；提交时按这份集合放回会打乱图层顺序。
+                _selectionPreviewOrder = new StrokeCollection();
+                foreach (Stroke stroke in inkCanvas.Strokes)
+                {
+                    _selectionPreviewOrder.Add(stroke);
+                }
                 _selectionPreviewBefore = new Dictionary<Stroke, StylusPointCollection>(selected.Count);
                 foreach (Stroke stroke in selected)
                 {
@@ -445,6 +463,9 @@ namespace Ink_Canvas
                 var layer = new VisualCanvas(visual) { IsHitTestVisible = false };
 
                 // 抬起：从真实集合里一次性移除（批量移除是常数级开销）
+                // 先置位再移除，让 StrokesOnStrokesChanged 把抬升/放回识别为预览内部操作，
+                // 不对每笔做 StylusPoints.Clone() 和全量选中扫描。
+                _selectionPreviewActive = true;
                 inkCanvas.Strokes.Remove(selected);
                 inkCanvas.Children.Add(layer);
 
@@ -452,7 +473,6 @@ namespace Ink_Canvas
                 _selectionPreviewVisual = visual;
                 _selectionPreviewLayer = layer;
                 _selectionPreviewTransform = transform;
-                _selectionPreviewActive = true;
             }
             catch (Exception ex)
             {
@@ -484,33 +504,28 @@ namespace Ink_Canvas
         private DispatcherTimer _selectionCommitTimer;
 
         /// <summary>
-        /// 延后提交选择预览。
-        /// 松手这一刻本身要做「变换 + 放回 + 重新选中」，其中 InkCanvas.Select(800 笔) 约 700ms，
-        /// 是 WPF 的固有成本。放在空闲时做，用户看到的是"松手即结果"，
-        /// 而这笔开销落在已经不期待即时反馈的时刻；期间任何新输入都会先把它落定。
+        /// 同步落定选择预览。
+        /// 旧实现用 ApplicationIdle + 120ms 延迟提交，松手后到提交前这段空窗里，
+        /// 选中笔迹已被抬出 inkCanvas.Strokes，但历史/编辑状态已回到可输入状态；
+        /// 书写、切页、保存、撤销任意一条路径提前落定时都会和延迟回调抢状态，
+        /// 造成预览笔迹丢失或集合半成品。这里改为同步提交，并用 CommitSelectionPreview
+        /// 的幂等守卫保证重复调用安全。
         /// </summary>
         private void ScheduleSelectionPreviewCommit()
         {
             if (!_selectionPreviewActive) return;
 
             CancelScheduledSelectionCommit();
-            var timer = new DispatcherTimer(DispatcherPriority.ApplicationIdle)
+            try
             {
-                Interval = TimeSpan.FromMilliseconds(120)
-            };
-            timer.Tick += (s, e) =>
+                CommitSelectionPreview();
+                OnSelectionTransformCommitted();
+            }
+            catch (Exception ex)
             {
-                CancelScheduledSelectionCommit();
-                if (!_selectionPreviewActive) return;
-                try
-                {
-                    CommitSelectionPreview();
-                    OnSelectionTransformCommitted();
-                }
-                catch { }
-            };
-            _selectionCommitTimer = timer;
-            timer.Start();
+                LogHelper.WriteLogToFile("选择预览提交失败 | " + ex.Message, LogHelper.LogType.Warning);
+                EndSelectionPreviewAbort();
+            }
         }
 
         private void CancelScheduledSelectionCommit()
@@ -527,7 +542,7 @@ namespace Ink_Canvas
         /// </summary>
         private void CommitSelectionPreview()
         {
-            if (!_selectionPreviewActive) return;
+            if (!_selectionPreviewActive || inkCanvas == null) return;
 
             CancelScheduledSelectionCommit();
 
@@ -540,10 +555,15 @@ namespace Ink_Canvas
 
             try
             {
+                _currentCommitType = CommitReason.CodeInput;
                 RemoveSelectionPreviewLayer();
 
                 if (lifted != null && lifted.Count > 0)
                 {
+                    var suppressPrevious = _suppressAttributeBookkeeping;
+                    _suppressAttributeBookkeeping = true;
+                    try
+                    {
                     // 预览层是"未挂到 InkCanvas 的独立集合"，这里变换是离线代价（与笔数线性，不是每秒一次）
                     if (!matrix.IsIdentity) lifted.Transform(matrix, false);
 
@@ -565,18 +585,28 @@ namespace Ink_Canvas
                             catch { }
                         }
                     }
+                    }
+                    finally
+                    {
+                        _suppressAttributeBookkeeping = suppressPrevious;
+                    }
 
                     // 按原顺序重建集合：order 是抬起前的完整快照，抬起的笔迹就在其中，
                     // 按原序放回即可保持图层顺序（新画的笔迹本来就在末尾）。
                     if (order != null && order.Count > 0)
                     {
-                        inkCanvas.Strokes = new StrokeCollection(order);
+                        var restored = new StrokeCollection();
+                        foreach (Stroke stroke in order)
+                        {
+                            restored.Add(stroke);
+                        }
+                        inkCanvas.Strokes = restored;
                     }
                     else
                     {
                         inkCanvas.Strokes.Add(lifted);
                     }
-                    inkCanvas.Select(lifted);
+                    try { inkCanvas.Select(lifted); } catch { }
                 }
 
                 CommitSelectionPreviewHistory(before);
@@ -584,9 +614,11 @@ namespace Ink_Canvas
             catch (Exception ex)
             {
                 LogHelper.WriteLogToFile("提交选择预览失败 | " + ex.Message, LogHelper.LogType.Warning);
+                EndSelectionPreviewAbort();
             }
             finally
             {
+                _currentCommitType = CommitReason.UserInput;
                 _selectionPreviewActive = false;
                 _selectionPreviewStrokes = null;
                 _selectionPreviewOrder = null;
@@ -612,7 +644,12 @@ namespace Ink_Canvas
                 RemoveSelectionPreviewLayer();
                 if (_selectionPreviewOrder != null && _selectionPreviewOrder.Count > 0)
                 {
-                    inkCanvas.Strokes = _selectionPreviewOrder;
+                    var restored = new StrokeCollection();
+                    foreach (Stroke stroke in _selectionPreviewOrder)
+                    {
+                        restored.Add(stroke);
+                    }
+                    inkCanvas.Strokes = restored;
                 }
                 else if (_selectionPreviewStrokes != null && _selectionPreviewStrokes.Count > 0)
                 {

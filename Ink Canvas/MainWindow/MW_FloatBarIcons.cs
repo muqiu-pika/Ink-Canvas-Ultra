@@ -29,13 +29,11 @@ namespace Ink_Canvas
         {
             if (TwoFingerGestureBorder.Visibility == Visibility.Visible)
             {
-                AnimationsHelper.HideWithSlideAndFade(TwoFingerGestureBorder);
-                AnimationsHelper.HideWithSlideAndFade(BoardTwoFingerGestureBorder);
+                HideSubPanelBoth(TwoFingerGestureBorder, BoardTwoFingerGestureBorder);
             }
             else
             {
-                AnimationsHelper.ShowWithSlideFromBottomAndFade(TwoFingerGestureBorder);
-                AnimationsHelper.ShowWithSlideFromBottomAndFade(BoardTwoFingerGestureBorder);
+                ShowSubPanelForCurrentMode(TwoFingerGestureBorder, BoardTwoFingerGestureBorder);
             }
         }
 
@@ -458,6 +456,37 @@ namespace Ink_Canvas
             BoardGridPaperBorder.Visibility = Visibility.Collapsed;
         }
 
+        /// <summary>
+        /// 二级面板只按当前模式展开一套：浮动栏与白板栏同时挂在视觉树里，
+        /// 旧代码两个面板一起 Show，切换模式/重复点击后会出现两套工具栏叠在一起。
+        /// </summary>
+        private void ShowSubPanelForCurrentMode(FrameworkElement floatPanel, FrameworkElement boardPanel)
+        {
+            if (floatPanel == null || boardPanel == null) return;
+            if (currentMode == 1)
+            {
+                HidePanelImmediately(floatPanel);
+                AnimationsHelper.ShowWithSlideFromBottomAndFade(boardPanel);
+            }
+            else
+            {
+                HidePanelImmediately(boardPanel);
+                AnimationsHelper.ShowWithSlideFromBottomAndFade(floatPanel);
+            }
+        }
+
+        private static void HideSubPanelBoth(FrameworkElement floatPanel, FrameworkElement boardPanel)
+        {
+            if (floatPanel != null) AnimationsHelper.HideWithSlideAndFade(floatPanel);
+            if (boardPanel != null) AnimationsHelper.HideWithSlideAndFade(boardPanel);
+        }
+
+        private static void HidePanelImmediately(FrameworkElement panel)
+        {
+            if (panel == null) return;
+            panel.Visibility = Visibility.Collapsed;
+        }
+
         private async void HideSubPanels(String mode = null, bool autoAlignCenter = false, bool isFromBoard = false)
         {
             AnimationsHelper.HideWithSlideAndFade(BorderTools);
@@ -544,6 +573,12 @@ namespace Ink_Canvas
 
                 if (autoAlignCenter) // 控制居中
                 {
+                    // 白板模式下不做浮动栏居中动画，否则会把已隐藏的浮动栏重新摆到白板画面上。
+                    if (currentMode == 1)
+                    {
+                        ApplyToolbarLayoutForCurrentMode();
+                    }
+                    else
                     if (BtnPPTSlideShowEnd.Visibility == Visibility.Visible)
                     {
                         await Task.Delay(50);
@@ -1412,14 +1447,32 @@ namespace Ink_Canvas
 
         private void GridInkReplayButton_Click(object sender, RoutedEventArgs e)
         {
+            // 防止重入：上一轮回放线程还在跑时再次点击会生成两条线程同时改回放画布，
+            // 表现为笔迹交错/顺序混乱。
+            // 回放进行中再次点击：作废旧会话（旧线程按令牌自杀）并立即启动新回放，
+            // 不再要求用户点两次，也不会出现两条线程同时写回放画布。
+            if (_inkReplayRunning)
+            {
+                isStopInkReplay = true;
+                _inkReplaySession++;
+            }
+            _inkReplaySession++;
+            int session = _inkReplaySession;
+            _inkReplayRunning = true;
+
             AnimationsHelper.HideWithSlideAndFade(BorderTools);
             AnimationsHelper.HideWithSlideAndFade(BoardBorderTools);
 
             CollapseBorderDrawShape();
 
+            EnsureCanvasTransformFlushed();
+
             InkCanvasForInkReplay.Visibility = Visibility.Visible;
             inkCanvas.Visibility = Visibility.Collapsed;
             isStopInkReplay = false;
+            isRestartInkReplay = false;
+            isPauseInkReplay = false;
+            inkReplaySpeed = 1;
             InkCanvasForInkReplay.Strokes.Clear();
             StrokeCollection strokes = inkCanvas.Strokes.Clone();
             if (inkCanvas.GetSelectedStrokes().Count != 0)
@@ -1429,102 +1482,123 @@ namespace Ink_Canvas
             int k = 1, i = 0;
             new Thread(new ThreadStart(() =>
             {
-                foreach (Stroke stroke in strokes)
+                try
                 {
-                    StylusPointCollection stylusPoints = new StylusPointCollection();
-                    if (stroke.StylusPoints.Count == 629) //圆或椭圆
+                    // 任何一处发现会话令牌变化就立即退出，杜绝旧线程触碰新回放画布。
+                    Func<bool> stale = () => _inkReplaySession != session || isStopInkReplay;
+                    // 重播顺序按“整笔出现 → 该笔逐点生长”，与 inkCanvas.Strokes 的保存顺序一致；
+                    // 每次重播/重开都从同一份只读快照开始，避免共享游标导致顺序错乱。
+                    isRestartInkReplay = true;
+                    while (isRestartInkReplay)
                     {
-                        Stroke s = null;
-                        foreach (StylusPoint stylusPoint in stroke.StylusPoints)
+                        if (stale()) return;
+                        isRestartInkReplay = false;
+                        Application.Current.Dispatcher.Invoke(() =>
                         {
-                            if (i++ >= 50)
+                            if (_inkReplaySession != session || isStopInkReplay) return;
+                            InkCanvasForInkReplay.Strokes.Clear();
+                        });
+                        i = 0;
+                        foreach (Stroke stroke in strokes)
+                        {
+                            if (stale()) return;
+                            if (isRestartInkReplay) break;
+
+                            StylusPointCollection stylusPoints = new StylusPointCollection();
+                            if (stroke.StylusPoints.Count == 629) //圆或椭圆
                             {
-                                i = 0;
-                                Thread.Sleep(10);
-                                if (isStopInkReplay) return;
+                                k = 50;
                             }
-                            Application.Current.Dispatcher.Invoke(() =>
+                            else
                             {
-                                try
+                                k = 1;
+                            }
+                            Stroke s = null;
+                            foreach (StylusPoint stylusPoint in stroke.StylusPoints)
+                            {
+                                if (stale()) return;
+                                if (isRestartInkReplay) break;
+
+                                while (isPauseInkReplay)
                                 {
-                                    InkCanvasForInkReplay.Strokes.Remove(s);
+                                    if (stale()) return;
+                                    Thread.Sleep(10);
                                 }
-                                catch { }
-                                stylusPoints.Add(stylusPoint);
-                                s = new Stroke(stylusPoints.Clone());
-                                s.DrawingAttributes = stroke.DrawingAttributes;
-                                InkCanvasForInkReplay.Strokes.Add(s);
-                            });
+
+                                if (i++ >= k)
+                                {
+                                    i = 0;
+                                    Thread.Sleep(Math.Max(1, (int)(10 / inkReplaySpeed)));
+                                }
+
+                                Application.Current.Dispatcher.Invoke(() =>
+                                {
+                                    if (_inkReplaySession != session || isStopInkReplay) return;
+                                    if (s != null && InkCanvasForInkReplay.Strokes.Contains(s))
+                                    {
+                                        InkCanvasForInkReplay.Strokes.Remove(s);
+                                    }
+                                    stylusPoints.Add(stylusPoint);
+                                    s = new Stroke(stylusPoints.Clone())
+                                    {
+                                        DrawingAttributes = stroke.DrawingAttributes.Clone()
+                                    };
+                                    InkCanvasForInkReplay.Strokes.Add(s);
+                                });
+                            }
                         }
                     }
-                    else
+                    Thread.Sleep(100);
+                    Application.Current.Dispatcher.Invoke(() =>
                     {
-                        Stroke s = null;
-                        foreach (StylusPoint stylusPoint in stroke.StylusPoints)
-                        {
-                            if (i++ >= k)
-                            {
-                                i = 0;
-                                Thread.Sleep(10);
-                                if (isStopInkReplay) return;
-                            }
-                            Application.Current.Dispatcher.Invoke(() =>
-                            {
-                                try
-                                {
-                                    InkCanvasForInkReplay.Strokes.Remove(s);
-                                }
-                                catch { }
-                                stylusPoints.Add(stylusPoint);
-                                s = new Stroke(stylusPoints.Clone());
-                                s.DrawingAttributes = stroke.DrawingAttributes;
-                                InkCanvasForInkReplay.Strokes.Add(s);
-                            });
-                        }
-                    }
+                        if (_inkReplaySession == session) RestoreCanvasAfterInkReplay();
+                    });
                 }
-                Thread.Sleep(100);
-                Application.Current.Dispatcher.Invoke(() =>
+                finally
                 {
-                    InkCanvasForInkReplay.Visibility = Visibility.Collapsed;
-                    inkCanvas.Visibility = Visibility.Visible;
-                });
+                    if (_inkReplaySession == session) _inkReplayRunning = false;
+                }
             })).Start();
         }
-        bool isStopInkReplay = false;
+        volatile bool isStopInkReplay = false;
+        volatile bool isRestartInkReplay = false;
+        volatile bool isPauseInkReplay = false;
+        double inkReplaySpeed = 1; // 回放线程单写，停止/重播由 session + volatile 标志控制
+        volatile bool _inkReplayRunning = false;
+        // 每次启动/停止都换号：旧线程发现令牌变化立即退出，避免它延迟到 Dispatcher 回调
+        // 时把新回放的画布一起收掉。
+        volatile int _inkReplaySession = 0;
+
+        private void RestoreCanvasAfterInkReplay()
+        {
+            InkCanvasForInkReplay.Visibility = Visibility.Collapsed;
+            inkCanvas.Visibility = Visibility.Visible;
+            InkCanvasForInkReplay.Strokes.Clear();
+            _inkReplayRunning = false;
+            isRestartInkReplay = false;
+            isPauseInkReplay = false;
+        }
+
         private void InkCanvasForInkReplay_MouseDown(object sender, MouseButtonEventArgs e)
         {
             if (e.ClickCount == 2)
             {
-                InkCanvasForInkReplay.Visibility = Visibility.Collapsed;
-                inkCanvas.Visibility = Visibility.Visible;
                 isStopInkReplay = true;
+                _inkReplaySession++; // 让旧回放线程立刻失效，不再触碰画布
+                RestoreCanvasAfterInkReplay();
             }
         }
 
         private void SymbolIconTools_Click(object sender, RoutedEventArgs e)
         {
-            if (currentMode == 1) // 画板模式
+            var active = currentMode == 1 ? BoardBorderTools : BorderTools;
+            if (active.Visibility == Visibility.Visible)
             {
-                if (BoardBorderTools.Visibility == Visibility.Visible)
-                {
-                    AnimationsHelper.HideWithSlideAndFade(BoardBorderTools);
-                }
-                else
-                {
-                    AnimationsHelper.ShowWithSlideFromBottomAndFade(BoardBorderTools);
-                }
+                HideSubPanelBoth(BorderTools, BoardBorderTools);
             }
-            else // 浮动栏模式
+            else
             {
-                if (BorderTools.Visibility == Visibility.Visible)
-                {
-                    AnimationsHelper.HideWithSlideAndFade(BorderTools);
-                }
-                else
-                {
-                    AnimationsHelper.ShowWithSlideFromBottomAndFade(BorderTools);
-                }
+                ShowSubPanelForCurrentMode(BorderTools, BoardBorderTools);
             }
         }
 
@@ -1562,14 +1636,14 @@ namespace Ink_Canvas
                 if (Topmost == false && BtnPPTSlideShowEnd.Visibility != Visibility.Visible)
                 {
                     MarginFromEdge = -60;
-                    ViewboxFloatingBar.Visibility = Visibility.Hidden;
+                    ViewboxFloatingBar.Visibility = Visibility.Collapsed;
                 }
                 else if (currentMode == 1 && BtnPPTSlideShowEnd.Visibility != Visibility.Visible)
                 {
                     // 白板模式：浮动栏不进入白板（白板有自己的白板栏）。
                     // 原先仅以 Topmost==false 作为桌面模式判据——白板改为置顶后
                     // 该判定失效，导致桌面浮动栏残留在白板模式内
-                    ViewboxFloatingBar.Visibility = Visibility.Hidden;
+                    ViewboxFloatingBar.Visibility = Visibility.Collapsed;
                 }
                 else
                 {
@@ -1681,19 +1755,21 @@ namespace Ink_Canvas
                 pos = target;
                 if (isFloatingBarFolded)
                 {
-                    ViewboxFloatingBar.Visibility = Visibility.Hidden;
+                    ViewboxFloatingBar.Visibility = Visibility.Collapsed;
                 }
                 // 白板模式的隐藏判定必须先于 Visible 保持分支：否则动画入口处已置为
                 // Visible 的浮动栏会残留到白板模式内（进入白板后一直显示）
                 else if (currentMode == 1 && BtnPPTSlideShowEnd.Visibility != Visibility.Visible)
                 {
-                    ViewboxFloatingBar.Visibility = Visibility.Hidden;
+                    ViewboxFloatingBar.Visibility = Visibility.Collapsed;
                 }
                 else if (ViewboxFloatingBar.Visibility == Visibility.Visible)
                 {
                     Topmost = true;
                     ViewboxFloatingBar.Visibility = Visibility.Visible;
                 }
+                // 任何异步动画收尾都以模式为准再落定一次，避免白板模式下浮动栏残留。
+                ApplyToolbarLayoutForCurrentMode();
             });
         }
 
@@ -1858,8 +1934,8 @@ namespace Ink_Canvas
                 }
                 else
                 {
-                    ShowPenPaletteAtSavedPosition(PenPalette);
-                    ShowPenPaletteAtSavedPosition(BoardPenPalette);
+                    // 只展开当前模式那套墨迹选项，避免浮动栏与白板栏两套面板叠加。
+                    ShowPenPaletteAtSavedPosition(currentMode == 1 ? BoardPenPalette : PenPalette);
                 }
             }
         }
@@ -2422,6 +2498,9 @@ namespace Ink_Canvas
                 {
                     _settingsWindowInstance = null;
                 }
+                // 设置窗口关闭会改变主窗口焦点/激活顺序，进而触发浮动栏定位重排；
+                // 白板模式下必须重新落定工具栏图层，防止桌面浮动栏浮到白板栏之上。
+                ApplyToolbarLayoutForCurrentMode();
                 // 关闭即释放内存：设置窗口不再长期缓存，延时后台 GC 回收其大 XAML 可视化树
                 Helpers.WindowMemoryHelper.ScheduleRelease();
                 // 关闭后调度空闲时重新预构建，用户下次点击"设置"仍能秒开
@@ -2625,20 +2704,40 @@ namespace Ink_Canvas
                 // 导致再次点击“批注”时出现白色画布而不是直接透明批注。
                 if (_currentMode == 0 && GridBackgroundCover != null)
                     GridBackgroundCover.Visibility = Visibility.Collapsed;
-                // 白板网格（方格/横线/四线格）只在白板模式下显示：批注模式下隐藏，
-                // 否则网格线会透过透明批注背景显示在桌面上
-                try { UpdateGridPaperVisibility(); } catch { }
-                // 退出白板时恢复被折叠的浮动栏显示。注释原依赖 ViewboxFloatingBarMarginAnimation
-                // 负责恢复，但并非所有退出入口都会调用该动画，导致“退出白板后浮动栏消失”。
-                // 在此统一兜底恢复可见，位置修正由调用方（退出入口）的定位动画负责。
-                if (_currentMode == 0 && ViewboxFloatingBar != null)
-                    ViewboxFloatingBar.Visibility = Visibility.Visible;
+                ApplyToolbarLayoutForCurrentMode();
                 // 激光笔颜色按模式记忆（跟随该模式的画笔颜色），切换模式后刷新指示点颜色
                 try { UpdateLaserPointerVisual(); } catch { }
                 // 通知插件模式已切换（0=批注/浮动栏，1=白板）。必须在 setter 内触发：
                 // 各切换路径都是先给 currentMode 赋值、随后才 SaveStrokes/ClearStrokes，
                 // 插件（如多边形绘制）得以在旧画布笔迹被存档前保存部分笔迹，避免串画布。
                 try { Plugins.PluginHost.Instance?.RaiseBoardModeChanged(value); } catch { }
+            }
+        }
+
+        /// <summary>
+        /// 按当前模式统一落定工具栏图层：白板模式只显示白板栏，桌面/PPT 放映模式只显示浮动栏。
+        /// 设置窗口关闭、焦点切换等路径可能触发主窗口重排，这里保证任何入口回到同一状态，
+        /// 避免“白板模式下浮动栏图层又跑出来”。
+        /// </summary>
+        internal void ApplyToolbarLayoutForCurrentMode()
+        {
+            try { UpdateGridPaperVisibility(); } catch { }
+            if (ViewboxFloatingBar == null) return;
+            bool inPptSlideShow = _isPptSlideShowActive
+                                  || (BtnPPTSlideShowEnd != null
+                                      && BtnPPTSlideShowEnd.Visibility == Visibility.Visible);
+            // PPT 放映中临时进入白板（currentMode == 1）时，白板栏接管界面，
+            // 浮动栏仍应隐藏；只有退出白板后的桌面/PPT 批注态才显示浮动栏。
+            ViewboxFloatingBar.Visibility = currentMode == 1
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+            if (inPptSlideShow && currentMode == 0)
+            {
+                ViewboxFloatingBar.Margin = new Thickness(0, 0, -2000, -200);
+            }
+            if (MWBoardHost != null)
+            {
+                MWBoardHost.Visibility = currentMode == 1 ? Visibility.Visible : Visibility.Collapsed;
             }
         }
 

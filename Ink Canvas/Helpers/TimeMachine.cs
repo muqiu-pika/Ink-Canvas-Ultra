@@ -56,6 +56,9 @@ namespace Ink_Canvas.Helpers
 
         public void CommitStrokeUserInputHistory(StrokeCollection stroke)
         {
+            // 与其他 Commit* 一致：Undo 后新落笔必须裁掉重做分支，
+            // 否则新笔迹和旧 redo 历史交错，撤销时会把状态写回错误集合。
+            CheckHistoryIndex();
             AppendHistory(new TimeMachineHistory(stroke, TimeMachineHistoryType.UserInput, false));
         }
 

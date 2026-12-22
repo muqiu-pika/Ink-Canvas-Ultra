@@ -2,19 +2,69 @@ using System;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 
 namespace Ink_Canvas.Helpers
 {
     internal class AnimationsHelper
     {
+        /// <summary>同一元素上正在运行的显示/隐藏动画，重复打开前先取消，避免旧 Completed 把新显示的面板又收掉。</summary>
+        private static readonly System.Collections.Generic.Dictionary<UIElement, Storyboard> RunningAnimations =
+            new System.Collections.Generic.Dictionary<UIElement, Storyboard>();
+
+        private static void StopRunningAnimation(UIElement element)
+        {
+            if (element == null) return;
+            Storyboard old;
+            lock (RunningAnimations)
+            {
+                if (!RunningAnimations.TryGetValue(element, out old)) return;
+                RunningAnimations.Remove(element);
+            }
+            try
+            {
+                if (old != null)
+                {
+                    old.Stop(element as FrameworkElement);
+                }
+            }
+            catch { }
+        }
+
+        private static void TrackAnimation(UIElement element, Storyboard sb)
+        {
+            if (element == null) return;
+            lock (RunningAnimations)
+            {
+                RunningAnimations[element] = sb;
+            }
+        }
+
+        private static void ClearAnimation(UIElement element, Storyboard sb)
+        {
+            if (element == null) return;
+            lock (RunningAnimations)
+            {
+                Storyboard current;
+                if (RunningAnimations.TryGetValue(element, out current) && ReferenceEquals(current, sb))
+                {
+                    RunningAnimations.Remove(element);
+                }
+            }
+        }
+
         public static void ShowWithSlideFromBottomAndFade(UIElement element, double duration = 0.15)
         {
             try
             {
-                if (element.Visibility == Visibility.Visible) return;
-
                 if (element == null)
                     throw new ArgumentNullException(nameof(element));
+
+                // 正在隐藏尚未 Collapsed 的面板再次 Show：先停掉旧动画再展开，
+                // 否则旧 Completed 会在新动画后把面板重新 Collapsed（闪一下就没了）。
+                bool wasVisible = element.Visibility == Visibility.Visible;
+                StopRunningAnimation(element);
+                if (wasVisible) return;
 
                 // 面板被拖动后，偏移量保存在 RenderTransform 上。这里必须沿用当前偏移
                 // （而不是换成 (0,0) 的新 TranslateTransform），否则展开动画会先把面板拉回初始位置。
@@ -55,11 +105,13 @@ namespace Ink_Canvas.Helpers
                         translate.Y = offsetY;
                     }
                     catch { }
+                    ClearAnimation(element, sb);
                 };
 
                 element.Visibility = Visibility.Visible;
 
                 sb.Begin((FrameworkElement)element);
+                TrackAnimation(element, sb);
             }
             catch { }
         }
@@ -223,10 +275,12 @@ namespace Ink_Canvas.Helpers
         {
             try
             {
-                if (element.Visibility == Visibility.Collapsed) return;
-
                 if (element == null)
                     throw new ArgumentNullException(nameof(element));
+
+                bool wasCollapsed = element.Visibility == Visibility.Collapsed;
+                StopRunningAnimation(element);
+                if (wasCollapsed) return;
 
                 // 同 ShowWithSlideFromBottomAndFade：沿用当前拖动偏移，否则收起动画会先把面板
                 // 拉回初始位置再淡出（表现为“隐藏时先回到原位闪现一下”）。
@@ -268,9 +322,11 @@ namespace Ink_Canvas.Helpers
                     }
                     catch { }
                     element.Visibility = Visibility.Collapsed;
+                    ClearAnimation(element, sb);
                 };
 
                 sb.Begin((FrameworkElement)element);
+                TrackAnimation(element, sb);
             }
             catch { }
         }

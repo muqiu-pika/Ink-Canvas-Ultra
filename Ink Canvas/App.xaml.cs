@@ -387,6 +387,22 @@ namespace Ink_Canvas
                 LogHelper.NewLog("UI thread unhandled exception: " + e.Exception?.ToString() ?? "Unknown exception");
                 // 崩溃日志先同步落盘（上限 2 秒），确保进程被硬终止时日志仍在
                 try { LogHelper.Flush(); } catch { }
+
+                // 参考 community：InkCanvas.DynamicRenderer 在后台线程访问 RootVisual 时会抛
+                // “调用线程无法访问此对象/because another thread owns it”。这是 WPF 已知问题，
+                // 不影响文档状态；吞掉并继续运行，避免复杂笔迹/快速切换工具时静默重启。
+                if (e.Exception is InvalidOperationException invalidOpEx)
+                {
+                    string msg = invalidOpEx.Message ?? "";
+                    string stack = invalidOpEx.StackTrace ?? "";
+                    if (msg.Contains("调用线程无法访问此对象") || msg.Contains("because another thread owns it")
+                        || stack.Contains("DynamicRenderer") || stack.Contains("CompositionTarget.get_RootVisual"))
+                    {
+                        LogHelper.WriteLogToFile("检测到 DynamicRenderer 线程访问异常（已安全处理）: " + invalidOpEx.Message, LogHelper.LogType.Warning);
+                        e.Handled = true;
+                        return;
+                    }
+                }
                 // 崩溃现场保留：后台写本地 MiniDump（一次性，后续异常由守卫跳过）。
                 // 后台执行避免编码/写盘阻塞 UI 线程；重启前由 TrySnapshotRestartAndExit 有限等待、
                 // 正常退出由 Application.Exit 有限等待，保证 dump 完整落盘。
@@ -655,6 +671,13 @@ namespace Ink_Canvas
         {
             try
             {
+                // PPT 放映或画板“选择”态下，窗口级 Window_MouseWheel 已经独占滚轮
+                // （翻页 / 整页平移缩放）。这里再滚动设置页 ScrollViewer 会造成一次滚轮两种动作。
+                if (Application.Current?.MainWindow is Ink_Canvas.MainWindow mw && mw.IsWheelReservedByCanvas)
+                {
+                    e.Handled = true;
+                    return;
+                }
                 if (System.Windows.Forms.SystemInformation.MouseWheelScrollLines == -1)
                     e.Handled = false;
                 else

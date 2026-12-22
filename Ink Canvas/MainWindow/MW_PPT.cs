@@ -987,6 +987,7 @@ namespace Ink_Canvas
                 {
                     ImageBlackboard_Click(null, null);
                 }
+                ApplyToolbarLayoutForCurrentMode();
                 lastDesktopInkColor = 1;
 
                 slidescount = totalSlides;
@@ -1286,7 +1287,14 @@ namespace Ink_Canvas
         MemoryStream _desktopStrokesBackup = null;
         StrokeCollection _desktopStrokesBackupStrokes = null;
         bool _isRestoringDesktopStrokesAfterPpt = false;
-        bool _isPptSlideShowActive = false;
+        volatile bool _isPptSlideShowActive = false;
+
+        /// <summary>供 App 级全局滚轮处理器判断：当前滚轮是否应由画板/PPT 独占。</summary>
+        internal bool IsWheelReservedByCanvas =>
+            _isPptSlideShowActive
+            || (BtnPPTSlideShowEnd != null && BtnPPTSlideShowEnd.Visibility == Visibility.Visible)
+            || (currentMode == 1 && inkCanvas != null
+                && inkCanvas.EditingMode == System.Windows.Controls.InkCanvasEditingMode.Select);
 
         // 位置 -> SlideID 映射；按 SlideID 组织的笔迹缓存（键见 GetStrokeCacheKey）。
         Dictionary<int, int> _positionToSlideId = new Dictionary<int, int>();
@@ -1614,7 +1622,9 @@ namespace Ink_Canvas
 
         private void BtnPPTSlidesUp_Click(object sender, RoutedEventArgs e)
         {
-            if (currentMode == 1)
+            // 白板模式下禁止由任何路径（含滚轮/翻页快捷键）自动把用户踢回 PPT 批注态；
+            // 只有显式点击“结束放映”或退出白板按钮才会离开白板。
+            if (currentMode == 1) return;
             {
                 GridBackgroundCover.Visibility = Visibility.Collapsed;
                 AnimationsHelper.HideWithSlideAndFade(BlackboardLeftSide);
@@ -1650,14 +1660,7 @@ namespace Ink_Canvas
 
         private void BtnPPTSlidesDown_Click(object sender, RoutedEventArgs e)
         {
-            if (currentMode == 1)
-            {
-                GridBackgroundCover.Visibility = Visibility.Collapsed;
-                AnimationsHelper.HideWithSlideAndFade(BlackboardLeftSide);
-                AnimationsHelper.HideWithSlideAndFade(BlackboardCenterSide);
-                AnimationsHelper.HideWithSlideAndFade(BlackboardRightSide);
-                currentMode = 0;
-            }
+            if (currentMode == 1) return;
             _isPptClickingBtnTurned = true;
             if (inkCanvas.Strokes.Count > Settings.Automation.MinimumAutomationStrokeNumber &&
                 Settings.PowerPointSettings.IsAutoSaveScreenShotInPowerPoint)

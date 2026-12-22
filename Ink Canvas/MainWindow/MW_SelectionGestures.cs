@@ -327,6 +327,7 @@ namespace Ink_Canvas
 
         private void GridInkCanvasSelectionCover_MouseDown(object sender, MouseButtonEventArgs e)
         {
+            EnsureSelectionPreviewCommitted();
             lastMousePoint = e.GetPosition(inkCanvas);
             isGridInkCanvasSelectionCoverMouseDown = true;
             editingModeBeforeCoverInteraction = inkCanvas.EditingMode;
@@ -365,6 +366,8 @@ namespace Ink_Canvas
         private void GridInkCanvasSelectionCover_MouseMove(object sender, MouseEventArgs e)
         {
             if (isGridInkCanvasSelectionCoverMouseDown == false) return;
+            // 进入另一次选区操作时，先把上一次抬升预览落定，避免状态竞态。
+            EnsureSelectionPreviewCommitted();
             Point mousePoint = e.GetPosition(inkCanvas);
             Vector trans = new Vector(mousePoint.X - lastMousePoint.X, mousePoint.Y - lastMousePoint.Y);
             lastMousePoint = mousePoint;
@@ -406,10 +409,10 @@ namespace Ink_Canvas
 
         private void GridInkCanvasSelectionCover_MouseUp(object sender, MouseButtonEventArgs e)
         {
+            EnsureCanvasTransformFlushed();
             // 鼠标拖动同理：松手先落定（拖动是离散 MouseMove，用户已看到结果），
             // 但大量笔迹时 Select 仍有几百 ms，改为空闲提交。
             ScheduleSelectionPreviewCommit();
-            ToCommitStrokeManipulationHistoryAfterMouseUp();
             isGridInkCanvasSelectionCoverMouseDown = false;
             if (InkCanvasElementsHelper.IsNotCanvasElementSelected(inkCanvas))
             {
@@ -435,9 +438,15 @@ namespace Ink_Canvas
 
         private void GridInkCanvasSelectionCover_MouseWheel(object sender, MouseWheelEventArgs e)
         {
-            // 白板模式下已切换到“选择”状态时，滚轮交由 Window_MouseWheel 统一操控整页内容，
-            // 这里不再单独缩放“选中内容”，避免与整页平移/缩放双重叠加导致元素相对漂移。
-            if (currentMode == 1 && inkCanvas.EditingMode == InkCanvasEditingMode.Select)
+            // 白板模式：滚轮交给 Window_MouseWheel 统一操控整页内容，绝不让 PPT 放映抢走。
+            if (currentMode == 1)
+            {
+                return;
+            }
+
+            // 桌面批注 + PPT 放映：滚轮必须交给窗口级处理器翻页，不能被选区覆盖层吞掉。
+            if (_isPptSlideShowActive
+                || (BtnPPTSlideShowEnd != null && BtnPPTSlideShowEnd.Visibility == Visibility.Visible))
             {
                 return;
             }
@@ -519,8 +528,12 @@ namespace Ink_Canvas
             inkCanvas.IsManipulationEnabled = false;
             if (inkCanvas.EditingMode == InkCanvasEditingMode.Select)
             {
+                // 全选判断不能把预览层/装饰层算进 Children：抬升预览层会让 Children.Count 多 1，
+                // 导致永远判不出“已全选”，反复对全画布笔迹做 Select 而卡死。
+                int elementCount = InkCanvasElementsHelper.GetSelectedElements(inkCanvas).Count;
+                int contentChildCount = inkCanvas.Children.Count - (_selectionPreviewLayer != null ? 1 : 0);
                 if (inkCanvas.GetSelectedStrokes().Count == inkCanvas.Strokes.Count
-                    && inkCanvas.GetSelectedElements().Count == inkCanvas.Children.Count)
+                    && elementCount == contentChildCount)
                 {
                     inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
                     inkCanvas.EditingMode = InkCanvasEditingMode.Select;
@@ -530,7 +543,8 @@ namespace Ink_Canvas
                     StrokeCollection selectedStrokes = new StrokeCollection();
                     foreach (Stroke stroke in inkCanvas.Strokes)
                     {
-                        if (stroke.GetBounds().Width > 0 && stroke.GetBounds().Height > 0)
+                        var bounds = stroke.GetBounds();
+                        if (bounds.Width > 0 && bounds.Height > 0)
                         {
                             selectedStrokes.Add(stroke);
                         }
@@ -1058,15 +1072,22 @@ namespace Ink_Canvas
             try
             {
                 if (inkCanvas == null) return;
-                var field = typeof(InkCanvas).GetField("_selectionAdorner",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                if (field == null) return;
-                var adorner = field.GetValue(inkCanvas) as UIElement;
-                if (adorner == null) return;
-                // 只隐藏视觉（Opacity=0）：保持布局与命中测试，否则会破坏 InkCanvas 原生圈选(lasso)与拖动功能。
-                // 这样既能只显示自定义的单个虚线框，又不影响圈选选中笔迹。
-                adorner.Opacity = 0;
-                adorner.IsHitTestVisible = true;
+                // 参考 community：按可视树类型名抑制原生选择装饰，避免反射私有字段在不同
+                // .NET/WPF 版本下失效；只改 Opacity，保持命中测试，圈选与拖动不受影响。
+                void Walk(DependencyObject node)
+                {
+                    if (node == null) return;
+                    string typeName = node.GetType().Name;
+                    if ((typeName.Contains("SelectionAdorner") || typeName.Contains("InkCanvasSelection"))
+                        && node is UIElement adorner)
+                    {
+                        adorner.Opacity = 0;
+                        adorner.IsHitTestVisible = true;
+                    }
+                    int count = VisualTreeHelper.GetChildrenCount(node);
+                    for (int i = 0; i < count; i++) Walk(VisualTreeHelper.GetChild(node, i));
+                }
+                Walk(inkCanvas);
             }
             catch (Exception ex)
             {
@@ -1228,27 +1249,10 @@ namespace Ink_Canvas
             // 选择预览层不在这里同步烘焙（Select 大量笔迹是 WPF 固有成本约 700ms），
             // 改为空闲时落定，松手立刻回到可操作状态。
             ScheduleSelectionPreviewCommit();
-
-            if (StrokeManipulationHistory?.Count > 0 || ElementsManipulationHistory?.Count > 0)
-            {
-                timeMachine.CommitStrokeManipulationHistory(StrokeManipulationHistory, ElementsManipulationHistory);
-                if(StrokeManipulationHistory?.Count > 0)
-                {
-                    foreach (var item in StrokeManipulationHistory)
-                    {
-                        StrokeInitialHistory[item.Key] = item.Value.Item2;
-                    }
-                    StrokeManipulationHistory = null;
-                }
-                if(ElementsManipulationHistory?.Count > 0)
-                {
-                    foreach (var item in ElementsManipulationHistory)
-                    {
-                        ElementsInitialHistory[item.Key] = item.Value.Item2;
-                    }
-                    ElementsManipulationHistory = null;
-                }
-            }
+            // StrokeManipulationHistory 是抬升预览旧路径的残留：预览期间真实点集未变，
+            // 提前提交会与 CommitSelectionPreviewHistory 双写历史，撤销时序错乱。
+            StrokeManipulationHistory = null;
+            ElementsManipulationHistory = null;
             if (DrawingAttributesHistory.Count > 0)
             {
                 timeMachine.CommitStrokeDrawingAttributesHistory(DrawingAttributesHistory);

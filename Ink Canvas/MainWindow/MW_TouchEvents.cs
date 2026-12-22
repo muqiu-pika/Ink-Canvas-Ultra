@@ -52,6 +52,7 @@ namespace Ink_Canvas
                 // 宿主不得切橡皮/切墨迹/改写 EditingMode（否则吞掉的闭合点击会在宿主侧变成幽灵墨迹或模式跳变）
                 if (PluginInkPreviewSuppressed) return;
                 UpdateInputActivityTimestamp();
+                FlushGesturePreviewBeforeInput();
                 if (inkCanvas.EditingMode == InkCanvasEditingMode.EraseByPoint
                     || inkCanvas.EditingMode == InkCanvasEditingMode.EraseByStroke
                     || inkCanvas.EditingMode == InkCanvasEditingMode.Select) return;
@@ -1246,7 +1247,8 @@ namespace Ink_Canvas
                 // 新实现参照仓库里已验证可用的社区版本：三个维度【同时】生效，
                 // 各由自己的设置开关控制（Zoom / Translate / Rotation），不做类型选择。
                 // 每个维度只用一个极小的噪声阈值过滤亚像素抖动，而不是用死区去猜意图——
-                // 用户想要哪种手势，设置里已经明确说明了。                twoFingerGestureActive = true; // 有维度被实际应用，手势进行中
+                // 用户想要哪种手势，设置里已经明确说明了。
+                twoFingerGestureActive = true; // 有维度被实际应用，手势进行中
                 Point center = GetMatrixTransformCenterPoint(e.ManipulationOrigin, e.Source as FrameworkElement);
 
                 // 三个维度各自独立、互不排斥，全部基于「上一次已应用量」求增量：
@@ -1297,10 +1299,12 @@ namespace Ink_Canvas
 
                 foreach (Circle circle in circles)
                 {
-                    circle.R = GetDistance(circle.Stroke.StylusPoints[0].ToPoint(), circle.Stroke.StylusPoints[circle.Stroke.StylusPoints.Count / 2].ToPoint()) / 2;
+                    if (circle?.Stroke == null || circle.Stroke.StylusPoints.Count < 2) continue;
+                    int mid = circle.Stroke.StylusPoints.Count / 2;
+                    circle.R = GetDistance(circle.Stroke.StylusPoints[0].ToPoint(), circle.Stroke.StylusPoints[mid].ToPoint()) / 2;
                     circle.Centroid = new Point(
-                        (circle.Stroke.StylusPoints[0].X + circle.Stroke.StylusPoints[circle.Stroke.StylusPoints.Count / 2].X) / 2,
-                        (circle.Stroke.StylusPoints[0].Y + circle.Stroke.StylusPoints[circle.Stroke.StylusPoints.Count / 2].Y) / 2
+                        (circle.Stroke.StylusPoints[0].X + circle.Stroke.StylusPoints[mid].X) / 2,
+                        (circle.Stroke.StylusPoints[0].Y + circle.Stroke.StylusPoints[mid].Y) / 2
                     );
                 }
             }

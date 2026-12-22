@@ -1767,15 +1767,21 @@ namespace Ink_Canvas
                 catch { }
                 if (drawingShapeMode == 5)
             {
-                Circle circle = new Circle(new Point(), 0, lastTempStroke);
-                circle.R = GetDistance(circle.Stroke.StylusPoints[0].ToPoint(), circle.Stroke.StylusPoints[circle.Stroke.StylusPoints.Count / 2].ToPoint()) / 2;
-                circle.Centroid = new Point((circle.Stroke.StylusPoints[0].X + circle.Stroke.StylusPoints[circle.Stroke.StylusPoints.Count / 2].X) / 2,
-                                            (circle.Stroke.StylusPoints[0].Y + circle.Stroke.StylusPoints[circle.Stroke.StylusPoints.Count / 2].Y) / 2);
-                circles.Add(circle);
-                if (lastIsInMultiTouchMode)
+                // 复杂图形绘制被打断时 lastTempStroke 可能为空或只有 1 个点；
+                // 旧代码直接索引 [0]/[Count/2] 会抛异常并跳过后面整段预览清理与历史提交。
+                if (lastTempStroke != null && lastTempStroke.StylusPoints.Count >= 2)
                 {
-                    ToggleSwitchEnableMultiTouchMode.IsOn = true;
-                    lastIsInMultiTouchMode = false;
+                    Circle circle = new Circle(new Point(), 0, lastTempStroke);
+                    int mid = circle.Stroke.StylusPoints.Count / 2;
+                    circle.R = GetDistance(circle.Stroke.StylusPoints[0].ToPoint(), circle.Stroke.StylusPoints[mid].ToPoint()) / 2;
+                    circle.Centroid = new Point((circle.Stroke.StylusPoints[0].X + circle.Stroke.StylusPoints[mid].X) / 2,
+                                                (circle.Stroke.StylusPoints[0].Y + circle.Stroke.StylusPoints[mid].Y) / 2);
+                    circles.Add(circle);
+                    if (lastIsInMultiTouchMode)
+                    {
+                        ToggleSwitchEnableMultiTouchMode.IsOn = true;
+                        lastIsInMultiTouchMode = false;
+                    }
                 }
             }
             if (drawingShapeMode != 9 && drawingShapeMode != 0 && drawingShapeMode != 24 && drawingShapeMode != 25 && drawingShapeMode != 26)

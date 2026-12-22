@@ -331,7 +331,31 @@ namespace Ink_Canvas
 
         private void Window_MouseWheel(object sender, MouseWheelEventArgs e)
         {
-            if (BtnPPTSlideShowEnd.Visibility == Visibility.Visible)
+            // 已进入白板模式（currentMode == 1）：滚轮归白板独占，绝不能触发 PPT 翻页
+            // 或退出白板；PPT 放映中临时进白板批注时，白板优先于 PPT 翻页。
+            if (currentMode == 1)
+            {
+                if (inkCanvas.EditingMode == InkCanvasEditingMode.Select
+                    && e.OriginalSource is DependencyObject source
+                    && IsWithinInkCanvasOrSelectionCover(source))
+                {
+                    HandleBoardSelectModeMouseWheel(e);
+                }
+                // 白板模式吞掉滚轮，避免冒泡到 PPT/ScrollViewer 触发翻页或页面滚动。
+                e.Handled = true;
+                return;
+            }
+
+            // 用放映生命周期状态而非按钮 Visibility：Visibility 在 Begin/End 的事件切换窗口
+            // 会滞后，导致滚轮被错误分流到画板或翻页。
+            bool isPptSlideShow = _isPptSlideShowActive
+                                  || (BtnPPTSlideShowEnd != null
+                                      && BtnPPTSlideShowEnd.Visibility == Visibility.Visible);
+
+            // PPT 放映中把滚轮独占给翻页：无论当前是否处于画板批注模式、无论焦点在
+            // 画板还是选择覆盖层，都不能再触发画板整页平移/缩放，否则一次滚轮会同时
+            // 翻页和移动墨迹，且选择覆盖层会先吞掉事件导致翻页失效。
+            if (isPptSlideShow)
             {
                 // 滚轮翻页受“自定义快捷键”中的 ppt-next/ppt-prev 启用状态约束：
                 // 若用户在插件中禁用了对应动作，滚轮也不再翻页。
@@ -347,17 +371,27 @@ namespace Ink_Canvas
                 }
                 else
                 {
+                    // 放映态滚轮必须被独占，即使对应翻页动作被禁用也不能继续冒泡。
+                    e.Handled = true;
                     return;
                 }
                 e.Handled = true;
                 return;
             }
+        }
 
-            // 白板模式下切换到“选择”状态后，可通过滚轮操控整页内容
-            if (currentMode == 1 && inkCanvas.EditingMode == InkCanvasEditingMode.Select)
+        private bool IsWithinInkCanvasOrSelectionCover(DependencyObject source)
+        {
+            DependencyObject current = source;
+            while (current != null)
             {
-                HandleBoardSelectModeMouseWheel(e);
+                if (ReferenceEquals(current, inkCanvas)
+                    || ReferenceEquals(current, GridInkCanvasSelectionCover)) return true;
+                current = current is Visual || current is System.Windows.Media.Media3D.Visual3D
+                    ? System.Windows.Media.VisualTreeHelper.GetParent(current)
+                    : System.Windows.LogicalTreeHelper.GetParent(current);
             }
+            return false;
         }
 
         /// <summary>

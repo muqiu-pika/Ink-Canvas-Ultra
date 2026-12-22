@@ -321,17 +321,23 @@ namespace Ink_Canvas
                             {
                                 element.RenderTransform = currentElement.Value.Item2;
                             }
-                            else
-                            {
-                                if (currentElement.Value.Item1 is InkCanvasElementsHelper.ElementData)
+                                else
                                 {
-                                    InkCanvasElementsHelper.ElementData elementData = currentElement.Value.Item1 as InkCanvasElementsHelper.ElementData;
-                                    InkCanvas.SetLeft(elementData.FrameworkElement, elementData.SetLeftData);
-                                    InkCanvas.SetTop(elementData.FrameworkElement, elementData.SetTopData);
-                                    inkCanvas.Children.Add(elementData.FrameworkElement);
-                                    elementData.FrameworkElement.RenderTransform = currentElement.Value.Item2;
+                                    if (currentElement.Value.Item1 is InkCanvasElementsHelper.ElementData)
+                                    {
+                                        InkCanvasElementsHelper.ElementData elementData = currentElement.Value.Item1 as InkCanvasElementsHelper.ElementData;
+                                        FrameworkElement restoredElement = elementData.FrameworkElement;
+                                        // 与 ElementInsert 分支一致：无守卫重复 Add 会抛
+                                        // “指定的元素已经是另一个元素的逻辑子元素”。
+                                        if (restoredElement != null && !inkCanvas.Children.Contains(restoredElement))
+                                        {
+                                            InkCanvas.SetLeft(restoredElement, elementData.SetLeftData);
+                                            InkCanvas.SetTop(restoredElement, elementData.SetTopData);
+                                            inkCanvas.Children.Add(restoredElement);
+                                            restoredElement.RenderTransform = currentElement.Value.Item2;
+                                        }
+                                    }
                                 }
-                            }
                         }
                     }
                 }
@@ -479,13 +485,24 @@ namespace Ink_Canvas
                 stroke.StylusPointsReplaced -= Stroke_StylusPointsReplaced;
                 stroke.DrawingAttributesChanged -= Stroke_DrawingAttributesChanged;
                 StrokeInitialHistory.Remove(stroke);
+                // 参考 community：被擦除/撤销的笔迹必须从属性历史里清理，
+                // 否则长期强引用且 Undo 时会把旧属性写回不存在的笔迹。
+                DrawingAttributesHistory.Remove(stroke);
+                foreach (var flagList in DrawingAttributesHistoryFlag.Values)
+                {
+                    flagList.Remove(stroke);
+                }
             }
-            foreach (var stroke in e?.Added)
+            // 选择/整页预览抬升时笔迹只是暂离集合，逐笔记账没有意义且是 O(n²) 卡顿源。
+            if (!_selectionPreviewActive && !_canvasPreviewGestureActive)
             {
-                stroke.StylusPointsChanged += Stroke_StylusPointsChanged;
-                stroke.StylusPointsReplaced += Stroke_StylusPointsReplaced;
-                stroke.DrawingAttributesChanged += Stroke_DrawingAttributesChanged;
-                StrokeInitialHistory[stroke] = stroke.StylusPoints.Clone();
+                foreach (var stroke in e?.Added)
+                {
+                    stroke.StylusPointsChanged += Stroke_StylusPointsChanged;
+                    stroke.StylusPointsReplaced += Stroke_StylusPointsReplaced;
+                    stroke.DrawingAttributesChanged += Stroke_DrawingAttributesChanged;
+                    StrokeInitialHistory[stroke] = stroke.StylusPoints.Clone();
+                }
             }
 
             // 弧形控制点：只有「这条曲线本身被擦掉/撤销」才收起控制点。
@@ -587,31 +604,31 @@ namespace Ink_Canvas
             }
             if (e.PropertyGuid == DrawingAttributeIds.Color && needUpdateValue)
             {
-                previousValue.Color = (Color)e.PreviousValue;
+                if (e.PreviousValue != null) previousValue.Color = (Color)e.PreviousValue;
             }
             if (e.PropertyGuid == DrawingAttributeIds.IsHighlighter && needUpdateValue)
             {
-                previousValue.IsHighlighter = (bool)e.PreviousValue;
+                if (e.PreviousValue != null) previousValue.IsHighlighter = (bool)e.PreviousValue;
             }
             if (e.PropertyGuid == DrawingAttributeIds.StylusHeight && needUpdateValue)
             {
-                previousValue.Height = (double)e.PreviousValue;
+                if (e.PreviousValue != null) previousValue.Height = (double)e.PreviousValue;
             }
             if (e.PropertyGuid == DrawingAttributeIds.StylusWidth && needUpdateValue)
             {
-                previousValue.Width = (double)e.PreviousValue;
+                if (e.PreviousValue != null) previousValue.Width = (double)e.PreviousValue;
             }
             if (e.PropertyGuid == DrawingAttributeIds.StylusTip && needUpdateValue)
             {
-                previousValue.StylusTip = (StylusTip)e.PreviousValue;
+                if (e.PreviousValue != null) previousValue.StylusTip = (StylusTip)e.PreviousValue;
             }
             if (e.PropertyGuid == DrawingAttributeIds.StylusTipTransform && needUpdateValue)
             {
-                previousValue.StylusTipTransform = (Matrix)e.PreviousValue;
+                if (e.PreviousValue != null) previousValue.StylusTipTransform = (Matrix)e.PreviousValue;
             }
             if (e.PropertyGuid == DrawingAttributeIds.DrawingFlags && needUpdateValue)
             {
-                previousValue.IgnorePressure = (bool)e.PreviousValue;
+                if (e.PreviousValue != null) previousValue.IgnorePressure = (bool)e.PreviousValue;
             }
             DrawingAttributesHistory[key] = new Tuple<DrawingAttributes, DrawingAttributes>(previousValue, currentValue);
         }

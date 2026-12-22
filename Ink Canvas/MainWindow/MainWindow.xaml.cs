@@ -92,6 +92,11 @@ namespace Ink_Canvas
             BlackboardRightSide.Visibility = Visibility.Collapsed;
 
             BorderTools.Visibility = Visibility.Collapsed;
+            BoardBorderTools.Visibility = Visibility.Collapsed;
+            PenPalette.Visibility = Visibility.Collapsed;
+            BoardPenPalette.Visibility = Visibility.Collapsed;
+            BoardDeleteIcon.Visibility = Visibility.Collapsed;
+            BoardGridPaperBorder.Visibility = Visibility.Collapsed;
 
             BtnPPTSlideShowEnd.Visibility = Visibility.Collapsed;
             PPTNavigationBottomLeft.Visibility = Visibility.Collapsed;
@@ -171,6 +176,11 @@ namespace Ink_Canvas
             CheckColorTheme(true);
 
             this.SizeChanged += MainWindow_SizeChanged;
+            // 焦点/尺寸变化会触发浮动栏位置重排；统一在重排之后按模式落定工具栏图层，
+            // 避免 PPT 放映中进入白板后打开/关闭设置窗口时桌面浮动栏重新露出。
+            this.Activated += (s, e) => ApplyToolbarLayoutForCurrentMode();
+            this.SizeChanged += (s, e) =>
+                Dispatcher.BeginInvoke(new Action(ApplyToolbarLayoutForCurrentMode), DispatcherPriority.Loaded);
 
             // 提前初始化内置快捷键，确保插件加载(Initialize)时即可查询/重绑定快捷键
             RegisterGlobalHotkeys();
