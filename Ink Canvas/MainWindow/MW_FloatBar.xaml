@@ -898,6 +898,42 @@
 
                                                             <StackPanel Height="30" Orientation="Horizontal">
 
+                                                                <ikw:SimpleStackPanel Width="135" Orientation="Horizontal">
+
+                                                                    <Label
+
+                                                                        Margin="0,0,10,0"
+
+                                                                        VerticalAlignment="Center"
+
+                                                                        Content="压感"
+
+                                                                        FontSize="15"
+
+                                                                        Foreground="{DynamicResource FloatBarForeground}" />
+
+                                                                    <ui:ToggleSwitch
+
+                                                                        x:Name="ToggleSwitchDisablePressureFloatBar"
+
+                                                                        Width="70"
+
+                                                                        MinWidth="0"
+
+                                                                        IsOn="True"
+
+                                                                        OffContent="关"
+
+                                                                        OnContent="开"
+
+                                                                        Toggled="ToggleSwitchDisablePressure_Toggled" />
+
+                                                                </ikw:SimpleStackPanel>
+
+                                                            </StackPanel>
+
+                                                            <StackPanel Height="30" Orientation="Horizontal">
+
                                                                 <Label
 
                                                                     Margin="0,0,10,0"

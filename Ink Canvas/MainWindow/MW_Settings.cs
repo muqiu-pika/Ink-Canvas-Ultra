@@ -707,6 +707,37 @@ namespace Ink_Canvas
 
         #region Canvas
 
+        /// <summary>
+        /// 压感开关（墨迹选项×2 + 设置窗口共用）。IsOn=true 表示启用压感，false=关闭压感数据读取。
+        /// 三个实例状态互相同步，写入 DisablePressure 并立即同步到 DrawingAttributes。
+        /// </summary>
+        private void ToggleSwitchDisablePressure_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (!isLoaded || _isLoadingSettings) return;
+            bool enabled = true;
+            if (sender == ToggleSwitchDisablePressureFloatBar)
+            {
+                enabled = ToggleSwitchDisablePressureFloatBar.IsOn;
+                ToggleSwitchDisablePressureBoard.IsOn = enabled;
+                ToggleSwitchDisablePressureSettings.IsOn = enabled;
+            }
+            else if (sender == ToggleSwitchDisablePressureBoard)
+            {
+                enabled = ToggleSwitchDisablePressureBoard.IsOn;
+                ToggleSwitchDisablePressureFloatBar.IsOn = enabled;
+                ToggleSwitchDisablePressureSettings.IsOn = enabled;
+            }
+            else
+            {
+                enabled = ToggleSwitchDisablePressureSettings.IsOn;
+                ToggleSwitchDisablePressureFloatBar.IsOn = enabled;
+                ToggleSwitchDisablePressureBoard.IsOn = enabled;
+            }
+            Settings.Canvas.DisablePressure = !enabled;
+            ApplyPressureSettings();
+            SaveSettingsToFile();
+        }
+
         private void ComboBoxPenStyle_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!isLoaded || _isLoadingSettings) return;

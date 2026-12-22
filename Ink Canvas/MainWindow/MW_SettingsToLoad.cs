@@ -1118,6 +1118,15 @@ namespace Ink_Canvas
                     if (ComboBoxPenStyle != null) ComboBoxPenStyle.SelectedIndex = Settings.Canvas.InkStyle;
                     if (BoardComboBoxPenStyle != null) BoardComboBoxPenStyle.SelectedIndex = Settings.Canvas.InkStyle;
                     // 载入设置后同步压感策略（IgnorePressure/FitToCurve），确保触控笔压感生效。
+                    // 同步三个压感开关（墨迹选项×2 + 设置窗口）：IsOn=true 表示启用压感。
+                    try
+                    {
+                        bool pressureOn = !Settings.Canvas.DisablePressure;
+                        ToggleSwitchDisablePressureFloatBar.IsOn = pressureOn;
+                        ToggleSwitchDisablePressureBoard.IsOn = pressureOn;
+                        ToggleSwitchDisablePressureSettings.IsOn = pressureOn;
+                    }
+                    catch { }
                     ApplyPressureSettings();
                 }
 

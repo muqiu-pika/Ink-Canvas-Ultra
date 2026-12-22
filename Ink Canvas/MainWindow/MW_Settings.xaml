@@ -1165,6 +1165,38 @@
 
                                 <ikw:SimpleStackPanel Orientation="Horizontal">
 
+                                    <ikw:SimpleStackPanel Width="50">
+
+                                        <ui:ToggleSwitch
+
+                                            Name="ToggleSwitchDisablePressureSettings"
+
+                                            IsOn="True"
+
+                                            OffContent="关"
+
+                                            OnContent="开"
+
+                                            Toggled="ToggleSwitchDisablePressure_Toggled" />
+
+                                    </ikw:SimpleStackPanel>
+
+                                    <TextBlock
+
+                                        Margin="0,0,14,0"
+
+                                        VerticalAlignment="Center"
+
+                                        FontSize="14"
+
+                                        Foreground="{DynamicResource PopupWindowForeground}"
+
+                                        Text="使用触控笔压感（关=固定粗细，不读取压感数据）" />
+
+                                </ikw:SimpleStackPanel>
+
+                                <ikw:SimpleStackPanel Orientation="Horizontal">
+
                                     <TextBlock
 
                                         VerticalAlignment="Center"

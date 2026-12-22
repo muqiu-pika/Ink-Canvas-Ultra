@@ -774,6 +774,11 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchShowCursor_Toggled), sender, e);
         }
 
+        private void ToggleSwitchDisablePressure_Toggled(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(ToggleSwitchDisablePressure_Toggled), sender, e);
+        }
+
         private void ToggleSwitchShowPPTNavigationPanelBottom_OnToggled(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(ToggleSwitchShowPPTNavigationPanelBottom_OnToggled), sender, e);

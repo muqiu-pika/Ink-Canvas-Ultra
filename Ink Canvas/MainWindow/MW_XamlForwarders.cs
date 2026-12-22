@@ -88,6 +88,7 @@ namespace Ink_Canvas
         private dynamic BoardComboBoxPenStyle => FindXamlPart(MWBoardHost, nameof(BoardComboBoxPenStyle));
         private dynamic BoardNibModeSimpleStackPanel => FindXamlPart(MWBoardHost, nameof(BoardNibModeSimpleStackPanel));
         private dynamic BoardToggleSwitchEnableNibMode => FindXamlPart(MWBoardHost, nameof(BoardToggleSwitchEnableNibMode));
+        private dynamic ToggleSwitchDisablePressureBoard => FindXamlPart(MWBoardHost, nameof(ToggleSwitchDisablePressureBoard));
         private dynamic BoardInkWidthSlider => FindXamlPart(MWBoardHost, nameof(BoardInkWidthSlider));
         private dynamic BoardColorThemeSwitchIcon => FindXamlPart(MWBoardHost, nameof(BoardColorThemeSwitchIcon));
         private dynamic BoardBorderPenColorBlack => FindXamlPart(MWBoardHost, nameof(BoardBorderPenColorBlack));
@@ -169,6 +170,7 @@ namespace Ink_Canvas
         private dynamic SettingsSection_Board => FindXamlPart(SettingsWindow, nameof(SettingsSection_Board));
         private dynamic ToggleSwitchCompressPicturesUploaded => FindXamlPart(SettingsWindow, nameof(ToggleSwitchCompressPicturesUploaded));
         private dynamic ToggleSwitchShowCursor => FindXamlPart(SettingsWindow, nameof(ToggleSwitchShowCursor));
+        private dynamic ToggleSwitchDisablePressureSettings => FindXamlPart(SettingsWindow, nameof(ToggleSwitchDisablePressureSettings));
         private dynamic ComboBoxEraserSize => FindXamlPart(SettingsWindow, nameof(ComboBoxEraserSize));
         private dynamic ToggleSwitchHideStrokeWhenSelecting => FindXamlPart(SettingsWindow, nameof(ToggleSwitchHideStrokeWhenSelecting));
         private dynamic ComboBoxHyperbolaAsymptoteOption => FindXamlPart(SettingsWindow, nameof(ComboBoxHyperbolaAsymptoteOption));
@@ -304,6 +306,7 @@ namespace Ink_Canvas
         private dynamic ComboBoxPenStyle => FindXamlPart(MWFloatBarHost, nameof(ComboBoxPenStyle));
         private dynamic NibModeSimpleStackPanel => FindXamlPart(MWFloatBarHost, nameof(NibModeSimpleStackPanel));
         private dynamic ToggleSwitchEnableNibMode => FindXamlPart(MWFloatBarHost, nameof(ToggleSwitchEnableNibMode));
+        private dynamic ToggleSwitchDisablePressureFloatBar => FindXamlPart(MWFloatBarHost, nameof(ToggleSwitchDisablePressureFloatBar));
         private dynamic InkWidthSlider => FindXamlPart(MWFloatBarHost, nameof(InkWidthSlider));
         private dynamic ColorThemeSwitchIcon => FindXamlPart(MWFloatBarHost, nameof(ColorThemeSwitchIcon));
         private dynamic ColorThemeSwitchTextBlock => FindXamlPart(MWFloatBarHost, nameof(ColorThemeSwitchTextBlock));

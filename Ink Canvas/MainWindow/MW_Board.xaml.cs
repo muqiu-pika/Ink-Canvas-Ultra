@@ -754,6 +754,11 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchEnableNibMode_Toggled), sender, e);
         }
 
+        private void ToggleSwitchDisablePressure_Toggled(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(ToggleSwitchDisablePressure_Toggled), sender, e);
+        }
+
         private void ToggleSwitchEnableTwoFingerRotation_Toggled(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(ToggleSwitchEnableTwoFingerRotation_Toggled), sender, e);
