@@ -1767,13 +1767,9 @@
 
                                                         <ikw:SimpleStackPanel>
 
-                                                            <Controls:UniformGrid
+                                                            <ikw:SimpleStackPanel
 
-                                                                Width="310"
-
-                                                                Height="55"
-
-                                                                Columns="2">
+                                                                Width="310">
 
                                                                 <ikw:SimpleStackPanel Height="35" Orientation="Horizontal">
 
@@ -1813,19 +1809,18 @@
 
                                                                 </ikw:SimpleStackPanel>
 
+                                                                <!-- 三个开关横排成一条直线，整体下移 -->
                                                                 <ikw:SimpleStackPanel
 
-                                                                    Margin="0,-5,0,-5"
+                                                                    Margin="0,6,0,0"
 
-                                                                    HorizontalAlignment="Right"
-
-                                                                    VerticalAlignment="Center">
+                                                                    Orientation="Horizontal">
 
                                                                     <ikw:SimpleStackPanel
 
                                                                         x:Name="BoardNibModeSimpleStackPanel"
 
-                                                                        Width="135"
+                                                                        Width="102"
 
                                                                         Orientation="Horizontal">
 
@@ -1833,21 +1828,21 @@
 
                                                                             VerticalAlignment="Center"
 
-                                                                            Content="笔尖模式"
+                                                                            Content="笔尖"
 
                                                                             Foreground="{DynamicResource BoardBarForeground}"
 
-                                                                            FontSize="15" />
+                                                                            FontSize="14" />
 
                                                                         <ui:ToggleSwitch
 
                                                                             x:Name="BoardToggleSwitchEnableNibMode"
 
-                                                                            Width="70"
+                                                                            Width="60"
 
                                                                             MinWidth="0"
 
-                                                                            Margin="10,0,0,0"
+                                                                            Margin="4,0,0,0"
 
                                                                             ui:ThemeManager.RequestedTheme="{DynamicResource BoardTheme}"
 
@@ -1861,17 +1856,17 @@
 
                                                                     </ikw:SimpleStackPanel>
 
-                                                                    <ikw:SimpleStackPanel Width="135" Orientation="Horizontal">
+                                                                    <ikw:SimpleStackPanel Width="102" Orientation="Horizontal">
 
                                                                         <Label
 
-                                                                            Margin="0,0,10,0"
+                                                                            Margin="0,0,4,0"
 
                                                                             VerticalAlignment="Center"
 
-                                                                            Content="墨迹识别"
+                                                                            Content="识别"
 
-                                                                            FontSize="15"
+                                                                            FontSize="14"
 
                                                                             Foreground="{DynamicResource BoardBarForeground}" />
 
@@ -1879,7 +1874,7 @@
 
                                                                             x:Name="ToggleSwitchEnableInkToShapeBoard"
 
-                                                                            Width="70"
+                                                                            Width="60"
 
                                                                             MinWidth="0"
 
@@ -1895,47 +1890,43 @@
 
                                                                     </ikw:SimpleStackPanel>
 
-                                                                </ikw:SimpleStackPanel>
+                                                                    <ikw:SimpleStackPanel Width="102" Orientation="Horizontal">
 
-                                                            </Controls:UniformGrid>
+                                                                        <Label
 
-                                                            <StackPanel Height="30" Orientation="Horizontal">
+                                                                            Margin="0,0,4,0"
 
-                                                                <ikw:SimpleStackPanel Width="135" Orientation="Horizontal">
+                                                                            VerticalAlignment="Center"
 
-                                                                    <Label
+                                                                            Content="压感"
 
-                                                                        Margin="0,0,10,0"
+                                                                            FontSize="14"
 
-                                                                        VerticalAlignment="Center"
+                                                                            Foreground="{DynamicResource BoardBarForeground}" />
 
-                                                                        Content="压感"
+                                                                        <ui:ToggleSwitch
 
-                                                                        FontSize="15"
+                                                                            x:Name="ToggleSwitchDisablePressureBoard"
 
-                                                                        Foreground="{DynamicResource BoardBarForeground}" />
+                                                                            Width="60"
 
-                                                                    <ui:ToggleSwitch
+                                                                            MinWidth="0"
 
-                                                                        x:Name="ToggleSwitchDisablePressureBoard"
+                                                                            ui:ThemeManager.RequestedTheme="{DynamicResource BoardTheme}"
 
-                                                                        Width="70"
+                                                                            IsOn="True"
 
-                                                                        MinWidth="0"
+                                                                            OffContent="关"
 
-                                                                        ui:ThemeManager.RequestedTheme="{DynamicResource BoardTheme}"
+                                                                            OnContent="开"
 
-                                                                        IsOn="True"
+                                                                            Toggled="ToggleSwitchDisablePressure_Toggled" />
 
-                                                                        OffContent="关"
-
-                                                                        OnContent="开"
-
-                                                                        Toggled="ToggleSwitchDisablePressure_Toggled" />
+                                                                    </ikw:SimpleStackPanel>
 
                                                                 </ikw:SimpleStackPanel>
 
-                                                            </StackPanel>
+                                                            </ikw:SimpleStackPanel>
 
                                                             <StackPanel Height="30" Orientation="Horizontal">
 
@@ -5458,4 +5449,3 @@
         </Grid>
     </Grid>
 </UserControl>
-
