@@ -326,7 +326,9 @@ namespace Ink_Canvas
                 var points = e?.GetStylusPoints(inkCanvas);
                 if (points == null || points.Count == 0) return;
 
-                var stroke = new Stroke(points, inkCanvas.DefaultDrawingAttributes.Clone());
+                var attrs = inkCanvas.DefaultDrawingAttributes.Clone();
+                attrs.IgnorePressure = IsPressureDisabled(); // 兜底路径同样保留触控笔真实压感
+                var stroke = new Stroke(points, attrs);
                 inkCanvas.Strokes.Add(stroke);
                 try
                 {
@@ -453,7 +455,12 @@ namespace Ink_Canvas
                 return visual;
             }
 
-            var strokeVisual = new StrokeVisual(inkCanvas.DefaultDrawingAttributes.Clone());
+            var drawingAttributes = inkCanvas.DefaultDrawingAttributes.Clone();
+            // 参考 community：触摸提升成 Stylus 时 WPF 有时会把 IgnorePressure 置为 true，
+            // 导致笔迹粗细完全不随压感变化。这里按统一压感策略打开，让触控笔真实压力生效。
+            drawingAttributes.IgnorePressure = IsPressureDisabled();
+            drawingAttributes.FitToCurve = false;
+            var strokeVisual = new StrokeVisual(drawingAttributes);
             StrokeVisualList[id] = strokeVisual;
             var visualCanvas = new VisualCanvas(strokeVisual);
             strokeVisual.HostCanvas = visualCanvas; // 增量渲染：封存的分段笔迹追加到预览容器

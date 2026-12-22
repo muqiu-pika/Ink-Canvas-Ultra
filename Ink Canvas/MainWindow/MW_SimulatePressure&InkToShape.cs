@@ -546,20 +546,44 @@ namespace Ink_Canvas
                 }
 
                 // 显式契约优先：预览采样阶段已实时模拟压感的笔迹，跳过旧的"收笔后按速度重算"，
-                // 保证所见即所得（原先用"压力值≠0.5"猜测，模拟结果恰为 0.5 时会被误判后二次重算）。
+                // 保证所见即所得（模拟结果恰为 0.5 时也不会被误判后二次重算）。
                 if (StrokeVisual.IsPressureSimulated(e.Stroke)) return;
 
-                foreach (StylusPoint stylusPoint in e.Stroke.StylusPoints)
+                var collectedPoints = e.Stroke.StylusPoints;
+                if (collectedPoints == null || collectedPoints.Count == 0) return;
+
+                // 真实硬件压感：用 0.02 阈值（与 community HasRealPressureVariation 一致），
+                // 比旧的 0.501 猜测更稳健，避免真实笔压被收笔后的速度模拟覆盖。
+                bool hasHardwarePressure = false;
+                foreach (var sp in collectedPoints)
                 {
-                    if ((stylusPoint.PressureFactor > 0.501 || stylusPoint.PressureFactor < 0.5) && stylusPoint.PressureFactor != 0)
+                    if (sp.PressureFactor > 0f && Math.Abs(sp.PressureFactor - 0.5f) > 0.02f)
                     {
-                        return;
-                    }
-                    if (inkColor > 100)
-                    { // 荧光笔功能
-                        return;
+                        hasHardwarePressure = true;
+                        break;
                     }
                 }
+
+                // 全局屏蔽压感或固定粗细：展平为 0.5 并让 WPF 忽略压感。
+                if (Settings.Canvas.DisablePressure || Settings.Canvas.PenPressureWidthMode == 2)
+                {
+                    var flat = new StylusPointCollection(collectedPoints.Count);
+                    foreach (var sp in collectedPoints)
+                        flat.Add(new StylusPoint(sp.X, sp.Y, 0.5f));
+                    e.Stroke.StylusPoints = flat;
+                    e.Stroke.DrawingAttributes.IgnorePressure = true;
+                    return;
+                }
+
+                // 硬件压感优先：真实 PressureFactor 直通，关闭 IgnorePressure，绝不在收笔后按速度覆盖。
+                if (hasHardwarePressure)
+                {
+                    e.Stroke.DrawingAttributes.IgnorePressure = false;
+                    return;
+                }
+
+                // 荧光笔不做压感模拟（保留原行为）
+                if (inkColor > 100 || e.Stroke.DrawingAttributes.IsHighlighter) return;
 
                 try
                 {

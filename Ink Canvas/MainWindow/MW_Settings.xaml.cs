@@ -83,6 +83,8 @@ namespace Ink_Canvas
             catch { }
 
             SetTouchFriendlySliders(this);
+            // 参考 community：为所有 Slider 挂触摸/触控笔拖动支持并按触点实时更新值。
+            Helpers.SliderTouchHelper.AddTouchSupportToAllSliders(this);
         }
 
         /// <summary>
@@ -91,6 +93,8 @@ namespace Ink_Canvas
         public void ReloadContents()
         {
             InvokeMainWindowHandler("LoadSettings", false);
+            // 窗口复用/重载后滑块可能重建，补一次幂等注册（内部有防重复标记）。
+            Helpers.SliderTouchHelper.AddTouchSupportToAllSliders(this);
         }
 
         private void InvokeMainWindowHandler(string handlerName, params object[] args)

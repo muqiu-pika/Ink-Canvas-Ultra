@@ -1117,6 +1117,8 @@ namespace Ink_Canvas
                         ComboBoxHyperbolaAsymptoteOption.SelectedIndex = (int)Settings.Canvas.HyperbolaAsymptoteOption;
                     if (ComboBoxPenStyle != null) ComboBoxPenStyle.SelectedIndex = Settings.Canvas.InkStyle;
                     if (BoardComboBoxPenStyle != null) BoardComboBoxPenStyle.SelectedIndex = Settings.Canvas.InkStyle;
+                    // 载入设置后同步压感策略（IgnorePressure/FitToCurve），确保触控笔压感生效。
+                    ApplyPressureSettings();
                 }
 
                 // 墨迹识别主开关：浮动栏 + 白板栏

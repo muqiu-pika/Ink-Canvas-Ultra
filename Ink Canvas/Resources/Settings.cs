@@ -43,6 +43,15 @@ namespace Ink_Canvas
         public bool IsShowCursor { get; set; } = false;
         [JsonProperty("inkStyle")]
         public int InkStyle { get; set; } = 2;
+        /// <summary>
+        /// 笔宽模式：0=硬件压感优先（默认），1=模拟笔锋，2=固定粗细。
+        /// 硬件压感始终优先：即使设为 1/2，只要设备上报真实压力变化就保留真实笔压。
+        /// </summary>
+        [JsonProperty("penPressureWidthMode")]
+        public int PenPressureWidthMode { get; set; } = 0;
+        /// <summary>全局屏蔽压感：true 时所有笔迹固定粗细并忽略压感。</summary>
+        [JsonProperty("disablePressure")]
+        public bool DisablePressure { get; set; } = false;
         [JsonProperty("eraserSize")]
         public int EraserSize { get; set; } = 2;
         // 注：原 eraserType 已移除。橡皮擦类型由工具栏按钮直接切换（BoardEraserIcon_Click /

@@ -272,15 +272,25 @@ namespace Ink_Canvas.Helpers
             _speedHistory.Clear();
         }
 
+        /// <summary>是否存在真实硬件压感变化（与 community HasRealPressureVariation 同阈值）。</summary>
+        private static bool HasRealPressureVariation(StylusPoint point)
+        {
+            float p = point.PressureFactor;
+            return !float.IsNaN(p) && !float.IsInfinity(p) && p > 0f && Math.Abs(p - 0.5f) > 0.02f;
+        }
+
         /// <summary>当前点/画笔是否满足实时压感模拟条件（与收笔打标共用，避免条件漂移）。</summary>
         private bool ShouldSimulatePressure(StylusPoint point)
         {
-            // 硬件压感直通：0.5=无压感设备的默认值，0=无效值；真实笔压直接保留
-            if (point.PressureFactor != 0.5f && point.PressureFactor != 0f) return false;
-            if (MainWindow.Settings.Canvas.InkStyle != 1) return false;
-            // 荧光笔不做压感模拟（与收笔后守卫 inkColor>100 的跳过逻辑一致）
+            var canvas = MainWindow.Settings?.Canvas;
+            if (canvas == null || canvas.DisablePressure) return false;
+            // 荧光笔不做压感模拟
             if (_drawingAttributes.IsHighlighter) return false;
-            return true;
+            // 真实硬件压感永远直通，绝不被速度模拟覆盖
+            if (HasRealPressureVariation(point)) return false;
+            if (canvas.PenPressureWidthMode == 2) return false;  // 固定粗细
+            if (canvas.PenPressureWidthMode == 1) return true;   // 显式模拟笔锋
+            return canvas.InkStyle == 1;                          // 兼容旧「速率笔锋」
         }
 
         /// <summary>

@@ -720,6 +720,8 @@ namespace Ink_Canvas
                 Settings.Canvas.InkStyle = BoardComboBoxPenStyle.SelectedIndex;
                 ComboBoxPenStyle.SelectedIndex = BoardComboBoxPenStyle.SelectedIndex;
             }
+            // 「关闭笔锋」只关闭模拟笔锋，不关闭触控笔硬件压感；同步 IgnorePressure/FitToCurve。
+            ApplyPressureSettings();
             SaveSettingsToFile();
         }
 

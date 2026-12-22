@@ -639,12 +639,38 @@ namespace Ink_Canvas
 
                 drawingAttributes.Height = 2.5;
                 drawingAttributes.Width = 2.5;
+                // 参考 community：WPF InkCanvas 默认 IgnorePressure=true 会丢弃 PressureFactor，
+                // 导致触控笔粗细恒定。统一按压感策略打开，让压力真正生效。
+                ApplyPressureSettings();
 
                 if (!PluginInkPreviewSuppressed)
                     inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
                 inkCanvas.Gesture += InkCanvas_Gesture;
             }
             catch { }
+        }
+
+        /// <summary>是否应让 WPF 忽略压感（仅全局屏蔽/固定粗细时忽略）。</summary>
+        private bool IsPressureDisabled()
+        {
+            var c = Settings?.Canvas;
+            return c != null && (c.DisablePressure || c.PenPressureWidthMode == 2);
+        }
+
+        /// <summary>把压感策略同步到 InkCanvas 与预览层共用的 DrawingAttributes。</summary>
+        private void ApplyPressureSettings()
+        {
+            bool ignore = IsPressureDisabled();
+            if (inkCanvas?.DefaultDrawingAttributes != null)
+            {
+                inkCanvas.DefaultDrawingAttributes.IgnorePressure = ignore;
+                inkCanvas.DefaultDrawingAttributes.FitToCurve = false;
+            }
+            if (drawingAttributes != null)
+            {
+                drawingAttributes.IgnorePressure = ignore;
+                drawingAttributes.FitToCurve = false;
+            }
         }
 
         private void InkCanvas_Gesture(object sender, InkCanvasGestureEventArgs e)
