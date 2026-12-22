@@ -1759,7 +1759,7 @@
 
                                                         Width="296"
 
-                                                        Height="110"
+                                                        Height="135"
 
                                                         HorizontalAlignment="Center"
 
@@ -1848,9 +1848,9 @@
 
                                                                             IsOn="True"
 
-                                                                            OffContent="关"
+                                                                            OffContent=""
 
-                                                                            OnContent="开"
+                                                                            OnContent=""
 
                                                                             Toggled="ToggleSwitchEnableNibMode_Toggled" />
 
@@ -1882,9 +1882,9 @@
 
                                                                             Foreground="{DynamicResource BoardBarForeground}"
 
-                                                                            OffContent="关"
+                                                                            OffContent=""
 
-                                                                            OnContent="开"
+                                                                            OnContent=""
 
                                                                             Toggled="ToggleSwitchEnableInkToShape_Toggled" />
 
@@ -1916,9 +1916,9 @@
 
                                                                             IsOn="True"
 
-                                                                            OffContent="关"
+                                                                            OffContent=""
 
-                                                                            OnContent="开"
+                                                                            OnContent=""
 
                                                                             Toggled="ToggleSwitchDisablePressure_Toggled" />
 
@@ -1928,109 +1928,66 @@
 
                                                             </ikw:SimpleStackPanel>
 
-                                                            <StackPanel Height="30" Orientation="Horizontal">
+                                                            <!-- 粗细与不透明度共用两列网格，滑块尾端与数值对齐 -->
+                                                            <Grid Height="60">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="78" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="38" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <Grid.RowDefinitions>
+                                                                    <RowDefinition Height="30" />
+                                                                    <RowDefinition Height="30" />
+                                                                </Grid.RowDefinitions>
 
-                                                                <Label
-
-                                                                    Margin="0,0,10,0"
-
+                                                                <Label Grid.Row="0" Grid.Column="0"
                                                                     VerticalAlignment="Center"
-
                                                                     Content="粗细"
-
                                                                     FontSize="15"
-
                                                                     Foreground="{DynamicResource BoardBarForeground}" />
-
-                                                                <Slider
-
+                                                                <Slider Grid.Row="0" Grid.Column="1"
                                                                     x:Name="BoardInkWidthSlider"
-
-                                                                    Width="250"
-
+                                                                    VerticalAlignment="Center"
                                                                     ui:ThemeManager.RequestedTheme="{DynamicResource BoardTheme}"
-
                                                                     FontSize="20"
-
                                                                     IsSnapToTickEnabled="True"
-
                                                                     Maximum="30"
-
                                                                     Minimum="1"
-
                                                                     TickFrequency="1"
-
                                                                     TickPlacement="None"
-
                                                                     ValueChanged="InkWidthSlider_ValueChanged"
-
                                                                     Value="5" />
-
-                                                                <TextBlock
-
-                                                                    Margin="10,0,0,8"
-
-                                                                    VerticalAlignment="Bottom"
-
+                                                                <TextBlock Grid.Row="0" Grid.Column="2"
+                                                                    VerticalAlignment="Center"
+                                                                    HorizontalAlignment="Center"
                                                                     FontSize="14"
-
                                                                     Foreground="{DynamicResource BoardBarForeground}"
-
                                                                     Text="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=FloatBarHostBridge.InkWidthSliderBridge.Value, Mode=OneWay}" />
 
-                                                            </StackPanel>
-
-                                                            <StackPanel Height="30" Orientation="Horizontal">
-
-                                                                <Label
-
-                                                                    Margin="0,0,10,0"
-
+                                                                <Label Grid.Row="1" Grid.Column="0"
                                                                     VerticalAlignment="Center"
-
                                                                     Content="不透明度"
-
                                                                     FontSize="14"
-
                                                                     Foreground="{DynamicResource BoardBarForeground}" />
-
-                                                                <Slider
-
+                                                                <Slider Grid.Row="1" Grid.Column="1"
                                                                     x:Name="BoardInkAnnotationAlphaSlider"
-
-                                                                    Width="150"
-
+                                                                    VerticalAlignment="Center"
                                                                     ui:ThemeManager.RequestedTheme="{DynamicResource BoardTheme}"
-
                                                                     FontSize="20"
-
                                                                     IsSnapToTickEnabled="True"
-
                                                                     Maximum="255"
-
                                                                     Minimum="20"
-
                                                                     TickFrequency="5"
-
                                                                     TickPlacement="None"
-
                                                                     ValueChanged="InkAnnotationAlphaSlider_ValueChanged"
-
                                                                     Value="255" />
-
-                                                                <TextBlock
-
-                                                                    Margin="10,0,0,8"
-
-                                                                    VerticalAlignment="Bottom"
-
+                                                                <TextBlock Grid.Row="1" Grid.Column="2"
+                                                                    VerticalAlignment="Center"
+                                                                    HorizontalAlignment="Center"
                                                                     FontSize="14"
-
                                                                     Foreground="{DynamicResource BoardBarForeground}"
-
                                                                     Text="{Binding Value, ElementName=BoardInkAnnotationAlphaSlider, Mode=OneWay}" />
-
-                                                            </StackPanel>
+                                                            </Grid>
 
                                                         </ikw:SimpleStackPanel>
 
