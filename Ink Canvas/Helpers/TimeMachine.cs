@@ -23,6 +23,37 @@ namespace Ink_Canvas.Helpers
 
         public const int MaxHistoryCount = 100;
 
+        /// <summary>只查询撤销区域内的引用，不更改重做分支。</summary>
+        public void CollectHistoryStrokes(HashSet<Stroke> result, bool includeRedo)
+        {
+            if (result == null) return;
+            int limit = includeRedo ? _currentStrokeHistory.Count : _currentIndex + 1;
+            for (int i = 0; i < limit; i++)
+            {
+                var item = _currentStrokeHistory[i];
+                if (item == null) continue;
+                if (item.CurrentStroke != null) foreach (Stroke s in item.CurrentStroke) if (s != null) result.Add(s);
+                if (item.ReplacedStroke != null) foreach (Stroke s in item.ReplacedStroke) if (s != null) result.Add(s);
+                if (item.AffineTransforms != null) foreach (var a in item.AffineTransforms) if (a?.Stroke != null) result.Add(a.Stroke);
+                if (item.DrawingAttributes != null) foreach (var pair in item.DrawingAttributes) if (pair.Key != null) result.Add(pair.Key);
+            }
+        }
+
+        public bool HasAffineStep(int affineIndex, bool undo)
+        {
+            int index = undo ? _currentIndex : _currentIndex + 1;
+            return index >= 0 && index < _currentStrokeHistory.Count
+                && _currentStrokeHistory[index]?.AffineTransforms != null
+                && _currentStrokeHistory[index].AffineTransforms.Count > 0;
+        }
+
+        public void CommitAffineStrokeHistory(List<StrokeAffineTransform> transforms)
+        {
+            if (transforms == null || transforms.Count == 0) return;
+            CheckHistoryIndex();
+            AppendHistory(new TimeMachineHistory(transforms));
+        }
+
         private void CheckHistoryIndex()
         {
             if (_currentIndex + 1 < _currentStrokeHistory.Count)
@@ -174,6 +205,12 @@ namespace Ink_Canvas.Helpers
         public UIElement Element;
         //这里说一下 Tuple 的 Value1 是初始值 ; Value 2 是改变值
         public Dictionary<Stroke, Tuple<StylusPointCollection, StylusPointCollection>> StylusPointDictionary;
+        public List<StrokeAffineTransform> AffineTransforms;
+        public TimeMachineHistory(List<StrokeAffineTransform> transforms)
+        {
+            CommitType = TimeMachineHistoryType.Manipulation;
+            AffineTransforms = transforms;
+        }
         public Dictionary<string, Tuple<object, TransformGroup>> ElementsManipulationHistory;
         public Dictionary<Stroke, Tuple<DrawingAttributes, DrawingAttributes>> DrawingAttributes;
         public TimeMachineHistory(StrokeCollection currentStroke, TimeMachineHistoryType commitType, bool strokeHasBeenCleared)

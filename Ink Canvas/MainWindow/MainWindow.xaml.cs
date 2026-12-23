@@ -755,6 +755,19 @@ namespace Ink_Canvas
             return "photo_" + DateTime.Now.ToString("yyyyMMdd_HH_mm_ss_fff") + "_" + seq.ToString();
         }
 
+        // 快照只存最后一份成功生成的“纯文档瓦片页”元素串；每页有独立签名和版本。
+        private sealed class DocumentElementsCacheEntry
+        {
+            public string Fingerprint;
+            public string FingerprintAfter;
+            public string Xaml;
+            public string Folder;
+            public int Page;
+            public string SourcePath;
+        }
+        private DocumentElementsCacheEntry _cachedDocumentElements;
+        private int _documentElementsCacheHits;
+        private int _documentElementsCacheMisses;
         // 文档页笔迹自动保存防抖 Timer
         private Timer _documentPageSaveTimer;
         private int _pendingDocumentSavePageIndex = -1;
@@ -2623,10 +2636,11 @@ namespace Ink_Canvas
                 {
                     Dispatcher.Invoke(() =>
                     {
-                        if (_pendingDocumentSavePageIndex >= 0)
+                        int page = _pendingDocumentSavePageIndex;
+                        if (page >= 0)
                         {
-                            SaveDocumentPageIfNeeded(_pendingDocumentSavePageIndex);
                             _pendingDocumentSavePageIndex = -1;
+                            SaveDocumentPageIfNeeded(page); // 取快照时最新页优先，防止把后一页的内容写入旧页。
                         }
                     });
                 }, null, Timeout.Infinite, Timeout.Infinite);
@@ -2646,6 +2660,7 @@ namespace Ink_Canvas
                     string.IsNullOrEmpty(sourceFilePath) ||
                     !IsDocumentFilePath(StripChunkSuffix(sourceFilePath)))
                 {
+                    _cachedDocumentElements = null; // 文档页退出到普通批注时不再保留大页快照。
                     return;
                 }
 
@@ -2654,6 +2669,8 @@ namespace Ink_Canvas
 
                 if (!Directory.Exists(folderPath))
                     Directory.CreateDirectory(folderPath);
+                // 切换页面前读取的旧页快照在离开文档映射后失效。
+                if (!sync && pageIndex != CurrentWhiteboardIndex) { _cachedDocumentElements = null; return; }
 
                 string baseFilePath = System.IO.Path.Combine(folderPath, pageIndex.ToString("0000"));
                 string strokesFilePath = baseFilePath + ".icstk";
@@ -2683,20 +2700,51 @@ namespace Ink_Canvas
                     strokesBytes = ms.ToArray();
                 }
 
-                // 序列化 UI 元素：构造可序列化画布快照并在本线程完成 XAML 序列化
-                var serializableCanvas = CreateSerializableCanvasForSnapshot();
+                // 文档瓦片页的控件属性没变时无需克隆整棵元素树；元素签名与快照写入时的值绑定。
+                // 任何非冻结瓦片/额外控件/内存位图都走原序列化，不推断插件或活跃媒体。
                 string elementsXaml;
-                using (var msXaml = new System.IO.MemoryStream())
+                string elementsFingerprint;
+                string elementsFingerprintAfter;
+                var serializableCanvas = default(InkCanvas);
+                bool candidate = DocumentElementsFingerprint.TryCompute(inkCanvas, out elementsFingerprint);
+                var cached = _cachedDocumentElements;
+                bool reusedCache = candidate && cached != null && cached.Xaml != null
+                    && string.Equals(cached.Folder, folderPath, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(cached.SourcePath, sourceFilePath, StringComparison.Ordinal)
+                    && cached.Page == pageIndex && string.Equals(cached.FingerprintAfter, elementsFingerprint, StringComparison.Ordinal);
+                if (reusedCache)
                 {
-                    XamlWriter.Save(serializableCanvas, msXaml);
-                    elementsXaml = System.Text.Encoding.UTF8.GetString(msXaml.ToArray());
+                    elementsXaml = cached.Xaml; elementsFingerprintAfter = elementsFingerprint;
+                    _documentElementsCacheHits++;
                 }
-
-                // 收集需要复制到 File Dependency 子文件夹的依赖文件（图像/媒体源）。
-                // 关键优化：跳过「文档分块照片」——其源已经是持久化的缓存文件（photo.png / chunk_*.png），
-                // 保存的 .xaml 直接引用该缓存路径，无需再复制整张长图，既避免每次保存时同步拷贝造成卡顿，
-                // 也避免磁盘上重复存储同一张大图。拷贝本身放到后台线程执行，不阻塞 UI（尤其退出白板时）。
-                var dependencyFiles = CollectDocumentPageDependencyFiles(serializableCanvas);
+                else
+                {
+                    _documentElementsCacheMisses++;
+                    _cachedDocumentElements = null; // 不保留旧世代，候选不连续时尽快释放快照。
+                    serializableCanvas = CreateSerializableCanvasForSnapshot();
+                    using (var msXaml = new System.IO.MemoryStream())
+                    {
+                        XamlWriter.Save(serializableCanvas, msXaml);
+                        elementsXaml = System.Text.Encoding.UTF8.GetString(msXaml.ToArray());
+                    }
+                    elementsFingerprintAfter = null;
+                    // 重算指纹，只要序列化期间当前 UI 值发生变化就不缓存半更新值。
+                    if (candidate && DocumentElementsFingerprint.TryCompute(inkCanvas, out elementsFingerprintAfter)
+                        && string.Equals(elementsFingerprint, elementsFingerprintAfter, StringComparison.Ordinal)
+                        && elementsXaml != null && !elementsXaml.Contains("BitmapSource") && !elementsXaml.Contains("StreamSource"))
+                    {
+                        _cachedDocumentElements = new DocumentElementsCacheEntry
+                        {
+                            Fingerprint = elementsFingerprint, FingerprintAfter = elementsFingerprintAfter,
+                            Xaml = elementsXaml, Folder = folderPath, Page = pageIndex, SourcePath = sourceFilePath
+                        };
+                    }
+                }
+                // 非候选页及候选首次生成时，要正常收集原文件依赖。命中的缓存仅有冻结 URI 瓦片，
+                // 不再克隆第二棵控件树；未命中时用刚创建保存的 clone，不重复做 XAML 序列化。
+                System.Collections.Generic.List<string> dependencyFiles = new System.Collections.Generic.List<string>();
+                if (!reusedCache)
+                    dependencyFiles = CollectDocumentPageDependencyFiles(serializableCanvas);
 
                 // 后台线程仅做磁盘写入（含依赖文件拷贝），不再访问任何 UI 对象。
                 // sync=true（软件退出时）改为同步写盘，确保进程终止前文件已完整落盘，
@@ -2710,7 +2758,9 @@ namespace Ink_Canvas
                     SaveDocumentPageDataAsync(strokesBytes, elementsXaml, folderPath, strokesFilePath, elementsFilePath, dependencyFiles);
                 }
 
-                LogHelper.WriteLogToFile($"文档页已自动保存: {strokesFilePath}（笔迹 {inkCanvas.Strokes.Count}，元素 {inkCanvas.Children.Count}）", LogHelper.LogType.Trace);
+                if (reusedCache)
+                    LogHelper.WriteLogToFile($"文档页已自动保存: {strokesFilePath}（笔迹 {inkCanvas.Strokes.Count}，元素 {inkCanvas.Children.Count}；元素快照命中 {_documentElementsCacheHits} 次 / 重算 {_documentElementsCacheMisses} 次）", LogHelper.LogType.Trace);
+                else LogHelper.WriteLogToFile($"文档页已自动保存: {strokesFilePath}（笔迹 {inkCanvas.Strokes.Count}，元素 {inkCanvas.Children.Count}）", LogHelper.LogType.Trace);
             }
             catch (Exception ex)
             {

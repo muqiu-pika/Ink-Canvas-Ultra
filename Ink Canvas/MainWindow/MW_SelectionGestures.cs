@@ -410,8 +410,6 @@ namespace Ink_Canvas
         private void GridInkCanvasSelectionCover_MouseUp(object sender, MouseButtonEventArgs e)
         {
             EnsureCanvasTransformFlushed();
-            // 鼠标拖动同理：松手先落定（拖动是离散 MouseMove，用户已看到结果），
-            // 但大量笔迹时 Select 仍有几百 ms，改为空闲提交。
             ScheduleSelectionPreviewCommit();
             isGridInkCanvasSelectionCoverMouseDown = false;
             if (InkCanvasElementsHelper.IsNotCanvasElementSelected(inkCanvas))

@@ -2209,7 +2209,10 @@ namespace Ink_Canvas
                 inkCanvas.Select(new StrokeCollection());
             }
             var item = timeMachine.Undo();
-            ApplyHistoryToCanvas(item);
+            bool previousApply = _isApplyingHistory;
+            _isApplyingHistory = true;
+            try { ApplyHistoryToCanvas(item); }
+            finally { _isApplyingHistory = previousApply; RefreshHistoryAfterUndoRedo(); }
         }
 
         private void BtnRedo_Click(object sender, RoutedEventArgs e)
@@ -2221,7 +2224,10 @@ namespace Ink_Canvas
                 inkCanvas.Select(new StrokeCollection());
             }
             var item = timeMachine.Redo();
-            ApplyHistoryToCanvas(item);
+            bool previousApply = _isApplyingHistory;
+            _isApplyingHistory = true;
+            try { ApplyHistoryToCanvas(item); }
+            finally { _isApplyingHistory = previousApply; RefreshHistoryAfterUndoRedo(); }
         }
 
         private void Element_IsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)

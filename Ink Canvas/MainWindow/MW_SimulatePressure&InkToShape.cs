@@ -96,7 +96,7 @@ namespace Ink_Canvas
                     // 此时再做形状转换会把结果写进【新】页——表现为「笔迹跑到别的页」。
                     // 用画布代次号识别这种「画布已换」的情况，直接放弃本次识别。
                     int canvasGeneration = _canvasGeneration;
-                    void InkToShapeProcess()
+                    async void InkToShapeProcess()
                     {
                         try
                         {
@@ -161,45 +161,44 @@ namespace Ink_Canvas
                             }
                             ProcessRectangleGuideLines(currentStroke);
                             var strokeReco = new StrokeCollection();
-                            var result = InkRecognizeHelper.RecognizeShape(newStrokes);
-                            // 增量化：圆/椭圆搜索循环原先对每个后缀子集都做一次
-                            // InkAnalyzer.Analyze（同步 COM 调用，收笔后最多 5 次全量分析，批注密集时开销显著）。
-                            // 这里加几何预筛：后缀内全部笔迹都是近直线段时，InkAnalyzer 不可能判定为
-                            // Circle/Ellipse（圆需要曲率），直接跳过该次分析——直线为主的批注场景
-                            // 每笔分析次数从最多 5 次降到 1-2 次。
-                            // 注意判定必须取"严格直线"语义（点数 >=10 且已通过三点偏差检查）：
-                            // IsPotentialStraightLine 对 5~9 点的笔迹不做偏差检查（只要弦长够远就算直线），
-                            // 快画的少点开放弧线会被误判为直线而漏识别 Circle/Ellipse——预筛额外要求
-                            // Count >= 10，点数不足或过短的笔迹一律照常分析，宁可多分析也不漏识别。
-                            var straightLineCache = new Dictionary<Stroke, bool>();
+                            // 先把要分析的前缀几何/索引在 UI 上备份，再把数值交给专用 STA 线程调用 COM。
+                            // 在 await 之前处于 UI 上下文，不把 WPF 对象交给工作线程；await 后可继续写 UI。
+                            var candidates = new List<Stroke[]>();
+                            bool suffixAllStraight = true;
+                            bool[] potentialStraight = new bool[newStrokes.Count];
+                            for (int i = 0; i < newStrokes.Count; i++)
+                                potentialStraight[i] = newStrokes[i].StylusPoints.Count >= 10 && IsPotentialStraightLine(newStrokes[i]);
                             for (int i = newStrokes.Count - 1; i >= 0; i--)
                             {
-                                strokeReco.Add(newStrokes[i]);
-
-                                bool suffixAllStraight = true;
-                                foreach (var s in strokeReco)
-                                {
-                                    bool isStraight;
-                                    if (!straightLineCache.TryGetValue(s, out isStraight))
-                                    {
-                                        isStraight = s.StylusPoints.Count >= 10 && IsPotentialStraightLine(s);
-                                        straightLineCache[s] = isStraight;
-                                    }
-                                    if (!isStraight)
-                                    {
-                                        suffixAllStraight = false;
-                                        break;
-                                    }
-                                }
+                                if (!potentialStraight[i]) suffixAllStraight = false;
                                 if (suffixAllStraight) continue;
-
-                                var newResult = InkRecognizeHelper.RecognizeShape(strokeReco);
+                                var suffix = new Stroke[newStrokes.Count - i];
+                                // 与原同步循环一致：后缀按「最新 → 最旧」降序进入识别器。
+                                for (int j = 0; j < suffix.Length; j++) suffix[j] = newStrokes[newStrokes.Count - 1 - j];
+                                candidates.Add(suffix);
+                            }
+                            var request = new List<Stroke[]>(candidates.Count + 1) { newStrokes.Cast<Stroke>().ToArray() };
+                            request.AddRange(candidates);
+                            // 分析期间用户可能继续落笔或撤销；await 返回后仍只应用当前页同一组墨迹的结果。
+                            var responses = new ShapeAnalysisResult[request.Count];
+                            for (int i = 0; i < request.Count; i++)
+                            {
+                                if (canvasGeneration != _canvasGeneration || newStrokes.Count == 0 || !inkCanvas.Strokes.Contains(request[i][0])) return;
+                                try { responses[i] = await InkShapeAnalysisWorker.AnalyzeAsync(new StrokeCollection(request[i])); }
+                                catch { return; } // 分析失败仅保留原笔画，不打断确认事件或后续书写。
+                                if (canvasGeneration != _canvasGeneration || !newStrokes.SequenceEqual(request[0])
+                                    || !inkCanvas.Strokes.Contains(request[i][0])
+                                    || responses[i] != null && !responses[i].Matches(new StrokeCollection(request[i])))
+                                    return;
+                            }
+                            if (!newStrokes.SequenceEqual(request[0]) || canvasGeneration != _canvasGeneration) return;
+                            var result = responses[0];
+                            for (int i = 1; i < responses.Length; i++)
+                            {
+                                var newResult = responses[i];
                                 if (newResult != null && newResult.InkDrawingNode != null &&
                                     (newResult.InkDrawingNode.GetShapeName() == "Circle" || newResult.InkDrawingNode.GetShapeName() == "Ellipse"))
-                                {
-                                    result = newResult;
-                                    break;
-                                }
+                                { result = newResult; break; }
                             }
                             // 弧形（抛物线、圆弧等）：引擎不认识开放的曲线，这里对刚收的这一笔做纯几何识别，
                             // 通过就替换成过 起点／顶点／终点 的曲线，并显示这三个控制点供拖动调整；
@@ -536,12 +535,15 @@ namespace Ink_Canvas
                                 }
                             }
                         }
-                        catch { }
+                        catch (Exception ex)
+                        {
+                            try { LogHelper.WriteLogToFile("形状识别异步应用失败 | " + ex.ToString(), LogHelper.LogType.Warning); } catch { }
+                        }
                     }
                     // 墨迹识别（InkAnalyzer.Analyze 是同步 COM 调用，且会对最近几笔反复分析）
                     // 在 UI 线程上开销可观：高负载/大幅面书写时会直接造成“偶见墨迹延迟”。
-                    // 推迟到渲染空闲（Background 优先级）再执行：笔画本身已实时上屏，
-                    // 形状转换只在系统空闲时进行，不影响书写手感；多次触发按入队顺序依次执行，行为与原先一致。
+                    // 旧的 Background 回调只排队，等待分析仍在 UI 执行。现在重型 COM 在专属 STA 分析，
+                    // 本条 UI 回调自己也不阻塞，异步回来时仍先校验页代次及每一笔身份/版本。
                     _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, (Action)InkToShapeProcess);
                 }
 

@@ -14,7 +14,8 @@ namespace Ink_Canvas
     /// <summary>
     /// 画布手势的「预览层」：手势期间不再逐帧烘焙笔迹几何，只维护一个矩阵。
     ///
-    /// 实测数据（3000 笔 × 120 点，Release，同一帧内）：
+    /// 以下实测来自原有工程注释，供设计参考（不是本次改动后的复测数据）：
+    /// 3000 笔 × 120 点、Release、同一帧内：
     ///   · 已挂到 InkCanvas 上逐条 Stroke.Transform：约 1900 ms/帧
     ///   · 同一变换只改一个 MatrixTransform：            约 0.005 ms/帧
     /// 差距不是「渲染笔画多」本身，而是 InkPresenter 订阅了每一笔的 Invalidated：
@@ -141,15 +142,15 @@ namespace Ink_Canvas
             if (!_canvasPreviewDirty) return;
 
             CancelScheduledCanvasFlush();
-            var timer = new DispatcherTimer(DispatcherPriority.ApplicationIdle)
+            // 松手后的提交不是可被输入无限推迟的“空闲工作”：在最后一次手势后合批落定一次。
+            var timer = new DispatcherTimer(DispatcherPriority.Background)
             {
-                Interval = TimeSpan.FromMilliseconds(200)
+                Interval = InkInteractionPolicy.GestureSettleDelay
             };
             timer.Tick += (s, e) =>
             {
                 CancelScheduledCanvasFlush();
                 if (_canvasPreviewGestureActive) return;
-                if (IsSelectionPreviewActive) return;
                 try { EnsureCanvasTransformFlushed(); } catch { }
             };
             _canvasPreviewFlushTimer = timer;
@@ -215,9 +216,12 @@ namespace Ink_Canvas
         private void TransformStrokesOffline(Matrix matrix, double widthScale)
         {
             if (inkCanvas == null) return;
+            if (!matrix.HasInverse) return;
 
             var keep = inkCanvas.Strokes;
             if (keep == null || keep.Count == 0) return;
+            // 先结算此前逐笔 manipulation 历史，避免与本次仿射历史双写。
+            ToCommitStrokeManipulationHistoryAfterMouseUp();
 
             var detached = false;
             try
@@ -232,36 +236,49 @@ namespace Ink_Canvas
                 // 逐笔属性记账在这里没有意义（下面会整体补一条历史），先抑制掉
                 var previousSuppress = _suppressAttributeBookkeeping;
                 _suppressAttributeBookkeeping = true;
+                var previousBulk = _isApplyingHistory;
+                _isApplyingHistory = true;
                 try
                 {
-                    keep.Transform(matrix, false);
-
-                    if (Math.Abs(widthScale - 1.0) > 0.001)
+                    var steps = new List<StrokeAffineTransform>(keep.Count);
+                    foreach (Stroke stroke in keep)
                     {
-                        foreach (Stroke stroke in keep)
+                        var da = stroke.DrawingAttributes;
+                        double w = da.Width, h = da.Height;
+                        if (Math.Abs(widthScale - 1.0) > 0.001)
                         {
-                            try
-                            {
-                                var w = stroke.DrawingAttributes.Width * widthScale;
-                                var h = stroke.DrawingAttributes.Height * widthScale;
-                                if (w >= DrawingAttributes.MinWidth && w <= DrawingAttributes.MaxWidth &&
-                                    h >= DrawingAttributes.MinHeight && h <= DrawingAttributes.MaxHeight)
-                                {
-                                    stroke.DrawingAttributes.Width = w;
-                                    stroke.DrawingAttributes.Height = h;
-                                }
-                            }
-                            catch { }
+                            w = Math.Max(DrawingAttributes.MinWidth, Math.Min(DrawingAttributes.MaxWidth, w * widthScale));
+                            h = Math.Max(DrawingAttributes.MinHeight, Math.Min(DrawingAttributes.MaxHeight, h * widthScale));
                         }
+                        steps.Add(new StrokeAffineTransform
+                        {
+                            Stroke = stroke,
+                            PointsBefore = stroke.StylusPoints?.Clone(),
+                            WidthBefore = da.Width, HeightBefore = da.Height, WidthAfter = w, HeightAfter = h
+                        });
+                    }
+                    // 点集采集器的原生批量变换保留每笔的点格式、压力、PacketDescription。
+                    keep.Transform(matrix, false);
+                    if (Math.Abs(widthScale - 1.0) > 0.001)
+                        foreach (StrokeAffineTransform step in steps)
+                        {
+                            step.Stroke.DrawingAttributes.Width = step.WidthAfter;
+                            step.Stroke.DrawingAttributes.Height = step.HeightAfter;
+                        }
+                    foreach (StrokeAffineTransform step in steps)
+                        step.PointsAfter = step.Stroke.StylusPoints?.Clone();
+                    timeMachine.CommitAffineStrokeHistory(steps);
+                    foreach (StrokeAffineTransform step in steps)
+                    {
+                        StrokeInitialHistory[step.Stroke] = step.PointsAfter?.Clone() ?? new StylusPointCollection();
+                        if (StrokeManipulationHistory != null) StrokeManipulationHistory.Remove(step.Stroke);
                     }
                 }
                 finally
                 {
+                    _isApplyingHistory = previousBulk;
                     _suppressAttributeBookkeeping = previousSuppress;
                 }
-
-                // 整页手势的撤销粒度 = 一次手势，这里补一条覆盖全部笔迹的记录
-                CommitCanvasGestureHistory(keep, matrix);
             }
             finally
             {
@@ -366,9 +383,6 @@ namespace Ink_Canvas
         /// <summary>抬升前的原始顺序，用于松手后按原图层顺序放回。</summary>
         private StrokeCollection _selectionPreviewOrder;
 
-        /// <summary>抬升时的笔迹起始点，用于撤销记录。</summary>
-        private Dictionary<Stroke, StylusPointCollection> _selectionPreviewBefore;
-
         /// <summary>抬升时未变换的选区包围盒（inkCanvas 本地坐标）。</summary>
         private Rect _selectionPreviewBaseBounds;
 
@@ -410,13 +424,11 @@ namespace Ink_Canvas
             if (selected == null || selected.Count == 0) return false;
 
             // 笔数太少时抬升反而更贵（要重画一遍），直接走原路径更省
-            if (selected.Count < SelectionPreviewMinStrokeCount) return false;
+            if (!InkInteractionPolicy.ShouldUseSelectionPreview(selected.Count, InkInteractionPolicy.CountPoints(selected))) return false;
 
             BeginSelectionPreview(selected);
             return _selectionPreviewActive;
         }
-
-        private const int SelectionPreviewMinStrokeCount = 24;
 
         /// <summary>预览期间把选区内容整体抬到一个 DrawingVisual 上，之后每帧只改它的 Transform。</summary>
         private void BeginSelectionPreview(StrokeCollection selected)
@@ -443,11 +455,7 @@ namespace Ink_Canvas
                 {
                     _selectionPreviewOrder.Add(stroke);
                 }
-                _selectionPreviewBefore = new Dictionary<Stroke, StylusPointCollection>(selected.Count);
-                foreach (Stroke stroke in selected)
-                {
-                    _selectionPreviewBefore[stroke] = stroke.StylusPoints.Clone();
-                }
+                // 每次提交的一段撤销记录保存紧凑矩阵与笔宽；无须另存整份起点集。
 
                 var visual = new DrawingVisual();
                 using (DrawingContext dc = visual.RenderOpen())
@@ -466,6 +474,7 @@ namespace Ink_Canvas
                 // 先置位再移除，让 StrokesOnStrokesChanged 把抬升/放回识别为预览内部操作，
                 // 不对每笔做 StylusPoints.Clone() 和全量选中扫描。
                 _selectionPreviewActive = true;
+                SetStrokeHistoryPreviewBarrier(true);
                 inkCanvas.Strokes.Remove(selected);
                 inkCanvas.Children.Add(layer);
 
@@ -485,6 +494,8 @@ namespace Ink_Canvas
         internal void AccumulateSelectionPreview(Matrix delta)
         {
             if (!_selectionPreviewActive) return;
+            _selectionPreviewGeneration++;
+            CancelScheduledSelectionCommit();
             _selectionPreviewMatrix = Matrix.Multiply(_selectionPreviewMatrix, delta);
             if (_selectionPreviewTransform != null) _selectionPreviewTransform.Matrix = _selectionPreviewMatrix;
         }
@@ -495,6 +506,8 @@ namespace Ink_Canvas
         internal void AccumulateSelectionPreviewWidthScale(double factor)
         {
             if (double.IsNaN(factor) || factor <= 0) return;
+            _selectionPreviewGeneration++;
+            CancelScheduledSelectionCommit();
             _selectionPreviewWidthScale *= factor;
             _selectionPreviewWidthScale = Math.Max(0.05, Math.Min(_selectionPreviewWidthScale, 20.0));
         }
@@ -502,19 +515,16 @@ namespace Ink_Canvas
         private double _selectionPreviewWidthScale = 1.0;
 
         private DispatcherTimer _selectionCommitTimer;
+        private int _selectionPreviewGeneration;
+        private bool IsSelectionPreviewMatrixIdentity() => _selectionPreviewMatrix.IsIdentity && Math.Abs(_selectionPreviewWidthScale - 1.0) <= 0.001;
+
 
         /// <summary>
-        /// 同步落定选择预览。
-        /// 旧实现用 ApplicationIdle + 120ms 延迟提交，松手后到提交前这段空窗里，
-        /// 选中笔迹已被抬出 inkCanvas.Strokes，但历史/编辑状态已回到可输入状态；
-        /// 书写、切页、保存、撤销任意一条路径提前落定时都会和延迟回调抢状态，
-        /// 造成预览笔迹丢失或集合半成品。这里改为同步提交，并用 CommitSelectionPreview
-        /// 的幂等守卫保证重复调用安全。
+        /// 同步落定选择预览，避免抬出的笔迹在松手后仍停留在 inkCanvas.Strokes 之外。
         /// </summary>
         private void ScheduleSelectionPreviewCommit()
         {
             if (!_selectionPreviewActive) return;
-
             CancelScheduledSelectionCommit();
             try
             {
@@ -543,73 +553,104 @@ namespace Ink_Canvas
         private void CommitSelectionPreview()
         {
             if (!_selectionPreviewActive || inkCanvas == null) return;
-
             CancelScheduledSelectionCommit();
-
-            var matrix = _selectionPreviewMatrix;
-            var widthScale = _selectionPreviewWidthScale;
             var lifted = _selectionPreviewStrokes;
             var order = _selectionPreviewOrder;
-            var before = _selectionPreviewBefore;
+            var matrix = _selectionPreviewMatrix;
+            var widthScale = _selectionPreviewWidthScale;
             var sw = Stopwatch.StartNew();
-
             try
             {
                 _currentCommitType = CommitReason.CodeInput;
                 RemoveSelectionPreviewLayer();
-
-                if (lifted != null && lifted.Count > 0)
+                if (lifted != null && lifted.Count > 0 && (!matrix.IsIdentity || Math.Abs(widthScale - 1.0) > 0.001))
                 {
-                    var suppressPrevious = _suppressAttributeBookkeeping;
-                    _suppressAttributeBookkeeping = true;
-                    try
+                    if (!matrix.HasInverse)
                     {
-                    // 预览层是"未挂到 InkCanvas 的独立集合"，这里变换是离线代价（与笔数线性，不是每秒一次）
-                    if (!matrix.IsIdentity) lifted.Transform(matrix, false);
-
-                    if (Math.Abs(widthScale - 1.0) > 0.001)
+                        EndSelectionPreviewAbort(); return;
+                    }
+                    bool priorApply = _isApplyingHistory;
+                    bool priorSuppress = _suppressAttributeBookkeeping;
+                    var priorManipulationHistory = StrokeManipulationHistory;
+                    _suppressAttributeBookkeeping = true;
+                    StrokeManipulationHistory = null; // 显式事务期间关闭旧的逐笔备份。
+                    _isApplyingHistory = true;
+                    var steps = new List<StrokeAffineTransform>(lifted.Count);
+                    try
                     {
                         foreach (Stroke stroke in lifted)
                         {
-                            try
+                            if (stroke == null) continue;
+                            var da = stroke.DrawingAttributes;
+                            double w = da.Width, h = da.Height;
+                            if (Math.Abs(widthScale - 1.0) > 0.001)
                             {
-                                var w = stroke.DrawingAttributes.Width * widthScale;
-                                var h = stroke.DrawingAttributes.Height * widthScale;
-                                if (w >= DrawingAttributes.MinWidth && w <= DrawingAttributes.MaxWidth &&
-                                    h >= DrawingAttributes.MinHeight && h <= DrawingAttributes.MaxHeight)
-                                {
-                                    stroke.DrawingAttributes.Width = w;
-                                    stroke.DrawingAttributes.Height = h;
-                                }
+                                w = Math.Max(DrawingAttributes.MinWidth, Math.Min(DrawingAttributes.MaxWidth, w * widthScale));
+                                h = Math.Max(DrawingAttributes.MinHeight, Math.Min(DrawingAttributes.MaxHeight, h * widthScale));
                             }
-                            catch { }
+                            steps.Add(new StrokeAffineTransform
+                            {
+                                Stroke = stroke,
+                                PointsBefore = stroke.StylusPoints?.Clone(),
+                                WidthBefore = da.Width, HeightBefore = da.Height, WidthAfter = w, HeightAfter = h
+                            });
                         }
-                    }
+                        // 点集的 Transform 采用非重分配路径，但每个笔尖的 DrawingAttributes 是独立对象。
+                        // 保存的矩阵/宽度已在上方捕获，提交前把离页选中集换成新属性对象，避免原地修改
+                        // 撤销记录所引用属性的实例。从新的真值克隆，直接得到本步骤的 after 值。
+                        foreach (Stroke stroke in lifted)
+                        {
+                            if (stroke == null) continue;
+                            stroke.DrawingAttributes = stroke.DrawingAttributes.Clone();
+                        }
+                        if (!matrix.IsIdentity) lifted.Transform(matrix, false);
+                        foreach (StrokeAffineTransform step in steps)
+                        {
+                            step.PointsAfter = step.Stroke.StylusPoints?.Clone();
+                            if (Math.Abs(widthScale - 1.0) > 0.001)
+                            {
+                                step.Stroke.DrawingAttributes.Width = step.WidthAfter;
+                                step.Stroke.DrawingAttributes.Height = step.HeightAfter;
+                            }
+                        }
+                        if (steps.Count > 0) timeMachine.CommitAffineStrokeHistory(steps);
                     }
                     finally
                     {
-                        _suppressAttributeBookkeeping = suppressPrevious;
+                        _isApplyingHistory = priorApply;
+                        _suppressAttributeBookkeeping = priorSuppress;
+                        StrokeManipulationHistory = priorManipulationHistory;
                     }
-
-                    // 按原顺序重建集合：order 是抬起前的完整快照，抬起的笔迹就在其中，
-                    // 按原序放回即可保持图层顺序（新画的笔迹本来就在末尾）。
-                    if (order != null && order.Count > 0)
-                    {
-                        var restored = new StrokeCollection();
-                        foreach (Stroke stroke in order)
-                        {
-                            restored.Add(stroke);
-                        }
-                        inkCanvas.Strokes = restored;
-                    }
-                    else
+                }
+                if (lifted != null && lifted.Count > 0)
+                {
+                    if (order == null || order.Count == 0)
                     {
                         inkCanvas.Strokes.Add(lifted);
                     }
+                    else
+                    {
+                    // 只替换选中块在原位置：未选中的笔与 InkPresenter 不经历整个集合替换。
+                    int index = 0;
+                    var liftedSet = new HashSet<Stroke>(lifted);
+                    foreach (Stroke original in order)
+                    {
+                        if (liftedSet.Contains(original))
+                        {
+                            if (!inkCanvas.Strokes.Contains(original))
+                                inkCanvas.Strokes.Insert(Math.Min(index, inkCanvas.Strokes.Count), original);
+                            index++;
+                        }
+                        else if (inkCanvas.Strokes.Contains(original)) index++;
+                    }
+                    foreach (Stroke inserted in lifted)
+                    {
+                        if (!inkCanvas.Strokes.Contains(inserted))
+                            inkCanvas.Strokes.Add(inserted);
+                    }
+                    }
                     try { inkCanvas.Select(lifted); } catch { }
                 }
-
-                CommitSelectionPreviewHistory(before);
             }
             catch (Exception ex)
             {
@@ -618,24 +659,21 @@ namespace Ink_Canvas
             }
             finally
             {
+                var restored = lifted;
                 _currentCommitType = CommitReason.UserInput;
                 _selectionPreviewActive = false;
-                _selectionPreviewStrokes = null;
-                _selectionPreviewOrder = null;
-                _selectionPreviewBefore = null;
                 _selectionPreviewMatrix = Matrix.Identity;
                 _selectionPreviewWidthScale = 1.0;
+                _selectionPreviewStrokes = null;
+                _selectionPreviewOrder = null;
+                // 在几何/集合都已落定之后恢复逐笔历史监听，基线是已提交的真实点集。
+                if (inkCanvas != null)
+                    SetStrokeHistoryPreviewBarrier(false, restored);
             }
-
             sw.Stop();
             if (sw.ElapsedMilliseconds >= 150)
-            {
-                LogHelper.WriteLogToFile(
-                    $"选择变换烘焙 {sw.ElapsedMilliseconds}ms（笔迹 {lifted?.Count ?? 0} 条）",
-                    LogHelper.LogType.Event);
-            }
+                LogHelper.WriteLogToFile($"选择几何提交 {sw.ElapsedMilliseconds}ms（笔迹 {lifted?.Count ?? 0} 条）", LogHelper.LogType.Event);
         }
-
         /// <summary>放弃本次选择变换，恢复原样。</summary>
         private void EndSelectionPreviewAbort()
         {
@@ -659,11 +697,12 @@ namespace Ink_Canvas
             catch { }
             finally
             {
+                var restored = _selectionPreviewStrokes;
                 _selectionPreviewActive = false;
                 _selectionPreviewStrokes = null;
                 _selectionPreviewOrder = null;
-                _selectionPreviewBefore = null;
                 _selectionPreviewMatrix = Matrix.Identity;
+                if (inkCanvas != null) SetStrokeHistoryPreviewBarrier(false, restored);
             }
         }
 

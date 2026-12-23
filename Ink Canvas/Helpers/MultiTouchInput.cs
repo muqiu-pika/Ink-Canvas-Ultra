@@ -9,17 +9,12 @@ using System.Windows.Threading;
 
 namespace Ink_Canvas.Helpers
 {
+    /// <summary>承载静态网格、选择抬升以及实时墨迹子视觉的轻量 FrameworkElement。</summary>
     public class VisualCanvas : FrameworkElement
     {
-        // 预览层可承载多个视觉对象：活动笔段（构造传入）+ 已封存的分段笔迹。
-        // 每段只渲染一次，长笔画书写时不再每帧全量重绘。
         private readonly List<Visual> _visuals = new List<Visual>();
 
-        protected override Visual GetVisualChild(int index)
-        {
-            return _visuals[index];
-        }
-
+        protected override Visual GetVisualChild(int index) => _visuals[index];
         protected override int VisualChildrenCount => _visuals.Count;
 
         public VisualCanvas(DrawingVisual visual)
@@ -36,23 +31,13 @@ namespace Ink_Canvas.Helpers
             AddVisualChild(visual);
         }
 
-        /// <summary>
-        /// 用新的视觉对象整体替换已有内容（网格纸这类"每次全量重画"的静态层用）：
-        /// 避免每次 Clear + Add 造成视觉树反复增删，替换后仍只有一个子节点。
-        /// </summary>
+        /// <summary>整体替换静态层内容，避免反复增删视觉树。</summary>
         public void ReplaceVisual(Visual visual)
         {
             if (visual == null) return;
-
-            if (_visuals.Count == 0)
-            {
-                AddVisual(visual);
-                return;
-            }
-
+            if (_visuals.Count == 0) { AddVisual(visual); return; }
             var old = _visuals[0];
             if (ReferenceEquals(old, visual)) return;
-
             RemoveVisualChild(old);
             _visuals.Clear();
             _visuals.Add(visual);
@@ -60,19 +45,20 @@ namespace Ink_Canvas.Helpers
         }
     }
 
+    /// <summary>
+    /// 多点触摸提升为手写时的免费预览层。它只负责显示：页面模型里仍是一条完整 Stroke，
+    /// 由上层在抬笔时一次提交。UI 不逐帧创建 WPF 笔/画布，也不等待渲染线程回执；
+    /// 渲染线程按"已确认块 + 小活动尾段"工作，新点只给它自己的尾段带来开销。
+    /// 真实手写笔仍由原生 InkCanvas 处理，本类不改变其压力、预测和收笔行为。
+    /// </summary>
     public class StrokeVisual : DrawingVisual
     {
-        /// <summary>
-        ///     附加属性标记：该笔迹的 PressureFactor 已在预览采样阶段实时模拟完成，
-        ///     收笔处理（inkCanvas_StrokeCollected）据此跳过旧的"收笔后按速度重算压感"逻辑。
-        ///     相比原先"压力值≠0.5 就当作硬件压感"的猜测，这是显式契约：
-        ///     即使实时模拟结果恰为 0.5（中速区间），也不会被误判后二次重算，
-        ///     从根上保证"预览所见 = 最终笔迹"一致。
-        /// </summary>
+        internal const int ActiveTailPoints = 24;
+        internal const int ConfirmedBlockPoints = 32;
+
         public static readonly Guid PressureSimulatedPropertyId =
             new Guid("7F4C9E12-3A6B-4D58-B2E1-9C0D5A8F6E74");
 
-        /// <summary>给笔迹打上"压感已实时模拟"标记（供收笔处理识别）。</summary>
         public static void MarkPressureSimulated(Stroke stroke)
         {
             if (stroke == null) return;
@@ -84,7 +70,6 @@ namespace Ink_Canvas.Helpers
             catch { }
         }
 
-        /// <summary>查询笔迹是否已在采样阶段完成压感模拟。</summary>
         public static bool IsPressureSimulated(Stroke stroke)
         {
             if (stroke == null) return false;
@@ -96,114 +81,56 @@ namespace Ink_Canvas.Helpers
             catch { return false; }
         }
 
-        public StrokeVisual() : this(new DrawingAttributes()
+        public StrokeVisual() : this(new DrawingAttributes
         {
             Color = Colors.Red,
-            //FitToCurve = true,
             Width = 3,
             Height = 3
-        })
-        {
-        }
+        }) { }
 
         public StrokeVisual(DrawingAttributes drawingAttributes)
         {
             _drawingAttributes = drawingAttributes;
         }
 
-        public Stroke Stroke { set; get; }
-
+        public Stroke Stroke { get; set; }
         private Stroke _currentStroke;
         private readonly StrokeCollection _strokes = new StrokeCollection();
-        private StylusPoint? _lastPoint = null;
+        private StylusPoint? _lastPoint;
         private int _lastTick = -1;
         private const double MaxGapDistance = 100.0;
         private const int ShortTimeMs = 30;
         private const double MinPointDistance = 0.6;
-        private bool _redrawScheduled = false;
+        private bool _redrawScheduled;
 
-        // 增量渲染：活动笔段的点数达到阈值即"封存"为独立 DrawingVisual（只渲染一次），
-        // 之后每帧节流重绘只处理活动笔段，避免长笔画时 O(n²) 的全量重绘造成墨迹延迟。
-        private const int ChunkPointThreshold = 64;
-        private readonly List<DrawingVisual> _sealedChunks = new List<DrawingVisual>();
-
-        // ==== 实时模拟压感（InkStyle=1）====
-        // 原先在收笔后（StrokeCollected）对整条笔迹按点速重算压感，导致"书写中看到的预览
-        // 与抬笔后的最终粗细不一致"。现在点到达时实时算压感写进采样点：预览层 Stroke.Draw
-        // 与最终笔迹共用同一批 StylusPoints，抬笔交接瞬间不再"变样"。
-        // 速度平滑采用 FIR 加权（{0.05,0.05,0.1,0.8}，新点权重最大、旧点递减），
-        // 速度→压感曲线沿用 ICU 既有的分段公式，观感与原收笔后重算一致。
         private const double SimulatedPressureMin = 0.05;
         private static readonly double[] SpeedFirWeights = { 0.05, 0.05, 0.1, 0.8 };
         private readonly List<double> _speedHistory = new List<double>(SpeedFirWeights.Length);
 
-        // ==== 墨迹预测 ====
-        // 用活动段最近 3 个真实点做一阶/二阶差分运动学外推，低透明度画 1-2 个预测点在笔尖前方。
-        // 纯显示层：预测点不写入笔迹，真实点到达后整段重算，预测自然被纠偏（外推显示的通用思路）。
-        // 外推参数按触笔采样率折算：约 130Hz 的采样间隔对应 1-2 个预测点@8ms 步长。
         private const bool EnableInkPrediction = true;
         private const double PredictionStepMs = 8.0;
         private const int MaxPredictedPoints = 2;
-        private const double MaxPredictedLengthPx = 12.0;   // 外推长度封顶，防速度突变甩线
+        private const double MaxPredictedLengthPx = 12.0;
         private const double PredictionOpacity = 0.4;
-        private const double PredictionStallMs = 50.0;      // 平均点间隔超过该值视为停笔，不预测
-        private readonly List<int> _pointTicks = new List<int>();   // 活动段各点时间戳，与 StylusPoints 一一对应
+        private const double PredictionStallMs = 50.0;
+        private readonly List<int> _pointTicks = new List<int>();
 
-        // ==== 跨线程动态渲染（专用 STA 渲染线程 + HostVisual/VisualTarget 桥接，WPF 标准跨线程视觉方案）====
-        // 活动笔段的逐帧重绘从 UI 线程迁到独立渲染线程：UI 线程只做"点快照"（毫秒级），
-        // 渲染线程在自己 Dispatcher 上重建预览笔迹并整帧替换。这样帧渲染不再与布局/输入
-        // 竞争 UI 线程。
-        // 安全设计：初始化全程非阻塞；渲染线程任何异常置 _rtBroken 全局回退，之后所有笔画
-        // 走原 UI 线程重绘路径（最坏情况=改动前行为）。
-        // volatile：以上字段由渲染线程写、UI 线程读（或反之），必须保证跨线程可见性，
-        // 否则 JIT/CPU 缓存可能让 UI 线程长期读到旧值（如 _rtReady 永远 false 导致回退失效、
-        // 或 _rtRootVisual 读到旧引用导致帧推到已失效的视觉树上）。
-        private static volatile Dispatcher _rtDispatcher;      // 渲染线程 Dispatcher（懒启动）
-        private static volatile bool _rtStarting;             // 渲染线程正在启动（首个1-2帧走UI线程回退）
-        private static volatile bool _rtBroken;               // 渲染线程故障 → 全局回退 UI 线程渲染
+        internal PreviewSurface _surface;
+        private HostVisual _hostVisual;
+        private readonly List<PreviewSurface> _surfaces = new List<PreviewSurface>();
+        private readonly List<HostVisual> _hosts = new List<HostVisual>();
+        private bool _localPreviewVisible;
+        private bool _finished;
+        private readonly DrawingAttributes _drawingAttributes;
 
-        private const bool EnableCrossThreadPreview = true;   // 总开关（异常时自动失效，见 _rtBroken）
-
-        /// <summary>渲染线程单帧数据：UI 线程产出、渲染线程消费，无共享可变对象。
-        /// 绘制属性以基元字段传递（DrawingAttributes 非 Freezable、不可冻结跨线程），
-        /// 渲染线程侧用基元重建 DrawingAttributes。</summary>
-        private sealed class RtFrame
-        {
-            public StylusPoint[] Points;
-            public int[] Ticks;         // 与 Points 一一对应（墨迹预测用），无时间戳时为 null
-            public Color Color;
-            public double Width;
-            public double Height;
-            public bool FitToCurve;
-            public bool IgnorePressure;
-            public bool IsHighlighter;
-        }
-
-        private HostVisual _rtHostVisual;      // UI 线程创建，挂为本视觉子节点（桥接到渲染线程内容）
-        private volatile ContainerVisual _rtRootVisual; // 渲染线程创建（VisualTarget.RootVisual），UI 线程读
-        private volatile VisualTarget _rtVisualTarget;  // 渲染线程创建并持有；是 DispatcherObject，只能在渲染线程 Dispose
-        private bool _rtInitRequested;
-        private volatile bool _rtReady;        // 渲染线程置 true，UI 线程读；volatile 保证交接可见
-        private readonly object _rtFrameLock = new object();
-        private RtFrame _rtPendingFrame;
-        private bool _rtFrameQueued;
-        // UI 线程同步等待渲染线程的超时上限：正常一帧渲染 <2ms，500ms 已极宽松；
-        // 超时视为渲染线程不可信（慢/卡死），全局回退 UI 线程渲染，避免 UI 线程被拖住
-        private const int RtInvokeTimeoutMs = 500;
-
-        /// <summary>承载本视觉的预览容器；封存的分段笔迹会追加到这里（可为 null，仅测试场景）。</summary>
         public VisualCanvas HostCanvas { get; set; }
-
         public StrokeCollection StrokeCollection => _strokes;
 
-        /// <summary>
-        ///     在笔迹中添加点。
-        /// </summary>
-        /// <returns>true 表示本批输入中确实加入了新点，调用方据此决定是否重绘，避免空帧重绘。</returns>
+        /// <summary>加入一个采样点，返回是否真的增长了逻辑笔迹。</summary>
         public bool Add(StylusPoint point)
         {
-            var now = Environment.TickCount;
-
+            if (_finished) return false;
+            int now = Environment.TickCount;
             if (_currentStroke == null)
             {
                 BeginNewStroke(point, now);
@@ -212,98 +139,92 @@ namespace Ink_Canvas.Helpers
                 return true;
             }
 
-            double dist = 0.0;
+            double dist = 0;
             int dt = 0;
             if (_lastPoint.HasValue)
             {
                 var lp = _lastPoint.Value;
-                var dx = point.X - lp.X;
-                var dy = point.Y - lp.Y;
+                double dx = point.X - lp.X;
+                double dy = point.Y - lp.Y;
                 dist = Math.Sqrt(dx * dx + dy * dy);
-                dt = (_lastTick < 0) ? 0 : (now - _lastTick);
+                dt = _lastTick < 0 ? 0 : now - _lastTick;
             }
 
-            // 若在极短时间内跨越了较远距离，则视为断线，开启新笔段
             if (dt >= 0 && dt <= ShortTimeMs && dist >= MaxGapDistance)
             {
-                // 旧笔段不会再增长：立即封存，仅活动笔段参与后续重绘
-                SealCurrentStroke(false);
+                // 断笔是逻辑边界，新的一笔从这里开始；分段始终由渲染器内部完成。
+                _surface = null;
+                _hostVisual = null;
                 BeginNewStroke(point, now);
             }
             else if (_lastPoint.HasValue && dist < MinPointDistance)
             {
-                // 去冗余：与上一实际点距离过近的采样点直接丢弃。
-                // 仍刷新 _lastPoint/_lastTick（保持最新），避免误触断线判定，
-                // 同时让后续点重新计算距离。分叉开的点不受影响（其 dist 已足够大）。
                 _lastPoint = point;
                 _lastTick = now;
                 return false;
             }
             else
             {
-                // 实时模拟压感命中时给本段打显式标记，收笔处理据此跳过旧的按速度重算，
-                // 保证"预览=最终"（即使模拟结果恰为 0.5 也不被二次重算误伤）
                 bool simulated = ShouldSimulatePressure(point);
                 _currentStroke.StylusPoints.Add(ApplySimulatedPressure(point, dist, dt));
                 if (simulated) MarkPressureSimulated(_currentStroke);
                 _pointTicks.Add(now);
-
-                // 达到分段阈值：封存当前笔段，并以最后一点为起点延续新笔段（视觉上无缝衔接）
-                if (_currentStroke.StylusPoints.Count >= ChunkPointThreshold)
-                {
-                    SealCurrentStroke(true);
-                }
             }
-
             _lastPoint = point;
             _lastTick = now;
             return true;
         }
 
-        /// <summary>开启一个新活动笔段：清空压感平滑历史与点时间戳（与 StylusPoints 保持一一对应）。</summary>
         private void BeginNewStroke(StylusPoint point, int now)
         {
+            RetireCurrentSurface();
             var collection = new StylusPointCollection { point };
             _currentStroke = new Stroke(collection) { DrawingAttributes = _drawingAttributes };
             _strokes.Add(_currentStroke);
-            if (Stroke == null) Stroke = _currentStroke; // 保持兼容：首段作为 Stroke 属性
+            if (Stroke == null) Stroke = _currentStroke;
             _pointTicks.Clear();
             _pointTicks.Add(now);
             _speedHistory.Clear();
         }
 
-        /// <summary>是否存在真实硬件压感变化（与 community HasRealPressureVariation 同阈值）。</summary>
+        private void RetireCurrentSurface()
+        {
+            if (_surface == null && _hostVisual == null) return;
+            var surface = _surface;
+            var host = _hostVisual;
+            _surface = null;
+            _hostVisual = null;
+            if (surface != null) InkPreviewRenderer.Retire(surface, true);
+            _surfaces.Remove(surface);
+            if (host != null)
+            {
+                try { Children.Remove(host); } catch { }
+                _hosts.Remove(host);
+            }
+        }
+
         private static bool HasRealPressureVariation(StylusPoint point)
         {
             float p = point.PressureFactor;
             return !float.IsNaN(p) && !float.IsInfinity(p) && p > 0f && Math.Abs(p - 0.5f) > 0.02f;
         }
 
-        /// <summary>当前点/画笔是否满足实时压感模拟条件（与收笔打标共用，避免条件漂移）。</summary>
         private bool ShouldSimulatePressure(StylusPoint point)
         {
             var canvas = MainWindow.Settings?.Canvas;
             if (canvas == null || canvas.DisablePressure) return false;
-            // 荧光笔不做压感模拟
             if (_drawingAttributes.IsHighlighter) return false;
-            // 真实硬件压感永远直通，绝不被速度模拟覆盖
             if (HasRealPressureVariation(point)) return false;
-            if (canvas.PenPressureWidthMode == 2) return false;  // 固定粗细
-            if (canvas.PenPressureWidthMode == 1) return true;   // 显式模拟笔锋
-            return canvas.InkStyle == 1;                          // 兼容旧「速率笔锋」
+            if (canvas.PenPressureWidthMode == 2) return false;
+            if (canvas.PenPressureWidthMode == 1) return true;
+            return canvas.InkStyle == 1;
         }
 
-        /// <summary>
-        ///     实时模拟压感：InkStyle=1 且无硬件压感时，按点速度实时计算 PressureFactor 写回采样点。
-        ///     预览与最终笔迹共用同一批 StylusPoints，抬笔后不再"变样"；真硬件笔压非默认值时直通不模拟。
-        /// </summary>
+        /// <summary>原有实时速率笔锋算法，保留 FIR 平滑与硬件笔压直通。</summary>
         private StylusPoint ApplySimulatedPressure(StylusPoint point, double dist, int dt)
         {
             if (!ShouldSimulatePressure(point)) return point;
-
-            double speed = dt > 0 ? dist / dt : 0.0;   // px/ms；dt=0 视为静止
-
-            // FIR 平滑：速度毛刺不直接变成粗细毛刺（历史不足 4 点时按可用权重归一）
+            double speed = dt > 0 ? dist / dt : 0.0;
             _speedHistory.Add(speed);
             if (_speedHistory.Count > SpeedFirWeights.Length) _speedHistory.RemoveAt(0);
             double smoothed = 0, weightSum = 0;
@@ -314,131 +235,169 @@ namespace Ink_Canvas.Helpers
                 weightSum += SpeedFirWeights[offset + i];
             }
             if (weightSum > 0) smoothed /= weightSum;
-
-            // ICU InkStyle=1 既有的速度→压感分段曲线（慢=浓、快=细，观感与原收笔后重算一致）
             double pressure;
             if (smoothed >= 0.25) pressure = 0.5 - 0.3 * (Math.Min(smoothed, 1.5) - 0.3) / 1.2;
             else if (smoothed >= 0.05) pressure = 0.5;
             else pressure = 0.5 + 0.4 * (0.05 - smoothed) / 0.05;
             pressure = Math.Max(SimulatedPressureMin, Math.Min(1.0, pressure));
-
             point.PressureFactor = (float)pressure;
             return point;
         }
 
-        /// <summary>
-        ///     把当前活动笔段渲染为独立 DrawingVisual 并封存；seedWithLastPoint 时以最后一点延续新笔段。
-        /// </summary>
-        private void SealCurrentStroke(bool seedWithLastPoint)
+        private void EnsurePreviewSurface()
         {
-            if (_currentStroke == null) return;
-
-            try
-            {
-                var chunk = new DrawingVisual();
-                using (var dc = chunk.RenderOpen())
-                {
-                    _currentStroke.Draw(dc);
-                }
-                _sealedChunks.Add(chunk);
-                HostCanvas?.AddVisual(chunk);
-            }
-            catch (Exception ex)
-            {
-                // 墨迹核心路径：封段失败意味着该段笔迹预览丢失，必须留痕
-                LogHelper.WriteLogToFile("笔迹分段封存失败 | " + ex.Message, LogHelper.LogType.Warning);
-            }
-
-            if (seedWithLastPoint && _lastPoint.HasValue)
-            {
-                var collection = new StylusPointCollection { _lastPoint.Value };
-                _currentStroke = new Stroke(collection) { DrawingAttributes = _drawingAttributes };
-                _strokes.Add(_currentStroke);
-                // 新活动段以最后一点为起点：时间戳同步重置，与 StylusPoints 保持一一对应
-                _pointTicks.Clear();
-                _pointTicks.Add(_lastTick);
-                _speedHistory.Clear();
-            }
-            else
-            {
-                _currentStroke = null;
-            }
+            if (_surface != null) return;
+            if (_hostVisual != null) return;
+            if (!InkPreviewRenderer.IsUsable || PresentationSource.FromVisual(this) == null) return;
+            if (InkPreviewRenderer.HasFailed) { DiscardPreviewHosts(); return; }
+            var host = new HostVisual();
+            var surface = new PreviewSurface(host);
+            _hostVisual = host;
+            _surface = surface;
+            _hosts.Add(host);
+            _surfaces.Add(surface);
+            try { Children.Add(host); } catch { }
+            InkPreviewRenderer.Register(surface, () => InkPreviewRenderer.Retire(surface, false));
         }
 
+        private void DiscardPreviewHosts()
+        {
+            var surfaces = new List<PreviewSurface>(_surfaces);
+            _surfaces.Clear();
+            foreach (var item in surfaces) InkPreviewRenderer.Retire(item, false);
+            foreach (var host in _hosts)
+            {
+                try { Children.Remove(host); } catch { }
+            }
+            _hosts.Clear();
+            _surface = null;
+            _hostVisual = null;
+            if (_localPreviewVisible) HideLocalPreview();
+        }
+
+        /// <summary>异步刷新活动预览；合并到 UI 的 Render 优先级，一帧只读取一次最新点。</summary>
+        public void RedrawThrottled()
+        {
+            if (_redrawScheduled) return;
+            _redrawScheduled = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+            {
+                _redrawScheduled = false;
+                if (_finished) return;
+                try
+                {
+                    if (InkPreviewRenderer.IsUsable)
+                    {
+                        EnsurePreviewSurface();
+                        if (PostCurrentFrame()) return;
+                    }
+                    RedrawOnUiThread();
+                }
+                catch (Exception ex)
+                {
+                    LogOnce("预览更新失败: " + ex.Message);
+                    RedrawOnUiThread();
+                }
+            }));
+        }
+
+        /// <summary>向渲染线程交付增量快照。UI 不等待，是否会合入在途帧由渲染器负责。</summary>
         public void Redraw()
         {
-            // 渲染线程模式：活动段由渲染线程绘制，UI 线程不再重复 RenderOpen（避免同帧双重绘制）。
-            // 但抬笔交接路径会调用本方法作为"同步完整重绘"：此时必须把最后一帧推到渲染线程
-            // 并等待其完成，否则 _rtPendingFrame 里可能还是上一个触笔点的旧快照，
-            // 交接瞬间真笔迹（含全部点）已上屏、预览却停在旧帧，出现线尾跳变/残帧。
-            if (_rtReady && !_rtBroken)
+            if (_finished) return;
+            if (InkPreviewRenderer.IsUsable)
             {
-                PostRtFrameSync();
-                return;
+                EnsurePreviewSurface();
+                if (InkPreviewRenderer.IsUsable && PostCurrentFrame()) return;
             }
-            if (_rtBroken && _rtHostVisual != null)
+            RedrawOnUiThread();
+        }
+
+        private bool PostCurrentFrame()
+        {
+            if (_surface == null || _surface.Closed || _currentStroke == null) return false;
+            var pts = _currentStroke.StylusPoints;
+            if (pts == null || pts.Count == 0) return false;
+            // 渲染器确认后的前一个点作为接缝锚点；只复制尚未确认的新点和小段活动尾部。
+            int confirmed = _surface.ConfirmedCount;
+            int baseIndex = Math.Max(0, Math.Min(confirmed, pts.Count) - 1);
+            int total = pts.Count;
+            var frame = new PreviewFrame
             {
-                // 渲染线程故障后回退 UI 线程渲染：移除桥接子视觉，避免残留的最后一帧叠加显示
-                try { this.Children.Remove(_rtHostVisual); } catch { }
-                _rtHostVisual = null;
-                _rtReady = false;
-                DisposeRtVisualTarget();
+                BaseIndex = baseIndex,
+                TotalCount = total,
+                Points = new StylusPoint[total - baseIndex],
+                Ticks = new int[total - baseIndex],
+                Color = _drawingAttributes.Color,
+                Width = _drawingAttributes.Width,
+                Height = _drawingAttributes.Height,
+                FitToCurve = _drawingAttributes.FitToCurve,
+                IgnorePressure = _drawingAttributes.IgnorePressure,
+                IsHighlighter = _drawingAttributes.IsHighlighter,
+                IsRectangle = _drawingAttributes.StylusTip == StylusTip.Rectangle,
+                TipTransform = _drawingAttributes.StylusTipTransform
+            };
+            for (int i = baseIndex; i < total; i++)
+            {
+                frame.Points[i - baseIndex] = pts[i];
+                frame.Ticks[i - baseIndex] = i < _pointTicks.Count ? _pointTicks[i] : 0;
             }
+            if (!InkPreviewRenderer.Post(_surface, frame)) return false;
+            HideLocalPreview();
+            return true;
+        }
+
+        private void HideLocalPreview()
+        {
+            if (!_localPreviewVisible) return;
+            using (RenderOpen()) { }
+            _localPreviewVisible = false;
+        }
+
+        private void RedrawOnUiThread()
+        {
             try
             {
                 using (var dc = RenderOpen())
                 {
-                    // 已封存的笔段由各自的 DrawingVisual 呈现（只渲染一次），
-                    // 这里只需重绘尚未封存的活动笔段
-                    if (_currentStroke != null)
-                    {
-                        _currentStroke.Draw(dc);
-                        if (EnableInkPrediction) DrawPredictedTip(dc);
-                    }
+                    if (_currentStroke == null || _currentStroke.StylusPoints.Count == 0) return;
+                    _currentStroke.Draw(dc);
+                    _localPreviewVisible = true;
+                    if (EnableInkPrediction) DrawPredictedTip(dc);
                 }
             }
-            catch (Exception ex)
-            {
-                // 墨迹核心路径：预览重绘失败要留痕（失败后下一帧会自动重试）
-                LogHelper.WriteLogToFile("笔迹预览重绘失败 | " + ex.Message, LogHelper.LogType.Warning);
-            }
+            catch (Exception ex) { LogOnce("预览回退绘制失败: " + ex.Message); }
         }
 
-        /// <summary>
-        ///     墨迹预测：用活动段最近 3 个真实点做一阶/二阶差分运动学外推，
-        ///     以低透明度把 1-2 个预测点画在笔尖前方，抵消输入管线的固有延迟。
-        ///     纯显示层：不写入笔迹，真实点到达后整段重算即隐式纠偏；封段/抬笔自然消失。
-        /// </summary>
+        private void LogOnce(string message)
+        {
+            if (_lastRenderErrorLogged) return;
+            _lastRenderErrorLogged = true;
+            try { LogHelper.WriteLogToFile(message, LogHelper.LogType.Warning); } catch { }
+        }
+        private bool _lastRenderErrorLogged;
+
         private void DrawPredictedTip(DrawingContext dc)
         {
-            if (_pointTicks.Count != _currentStroke.StylusPoints.Count) return;
+            if (_currentStroke == null || _pointTicks.Count != _currentStroke.StylusPoints.Count) return;
             DrawPredictedTipCore(dc, _currentStroke.StylusPoints, _pointTicks.ToArray(),
                 _drawingAttributes.Color, _drawingAttributes.Width);
         }
 
-        /// <summary>预测笔尖的核心实现：UI 线程回退路径与渲染线程共用（输入均为只读快照）。</summary>
-        private static void DrawPredictedTipCore(DrawingContext dc, IList<StylusPoint> points, int[] ticks,
+        internal static void DrawPredictedTipCore(DrawingContext dc, IList<StylusPoint> points, int[] ticks,
             Color color, double baseWidth)
         {
             if (points == null || ticks == null || points.Count < 3 || ticks.Length != points.Count) return;
-
             int i2 = points.Count - 1, i1 = points.Count - 2, i0 = points.Count - 3;
             double dt1 = ticks[i1] - ticks[i0];
             double dt2 = ticks[i2] - ticks[i1];
             double avgDt = (dt1 + dt2) / 2.0;
-            // 停笔/时钟异常时不预测：外推静止的笔尖只会画出噪点
             if (avgDt <= 0 || avgDt > PredictionStallMs) return;
-
-            var p0 = points[i0];
-            var p1 = points[i1];
-            var p2 = points[i2];
-
-            // 各轴速度（相邻两窗口一阶差分的平均）与加速度（二阶差分），单位 px/ms、px/ms²
+            var p0 = points[i0]; var p1 = points[i1]; var p2 = points[i2];
             double vx = ((p2.X - p1.X) / dt2 + (p1.X - p0.X) / dt1) / 2.0;
             double vy = ((p2.Y - p1.Y) / dt2 + (p1.Y - p0.Y) / dt1) / 2.0;
             double ax = (p2.X - 2 * p1.X + p0.X) / (dt1 * dt2);
             double ay = (p2.Y - 2 * p1.Y + p0.Y) / (dt1 * dt2);
-
             var geometry = new StreamGeometry();
             using (var ctx = geometry.Open())
             {
@@ -452,12 +411,10 @@ namespace Ink_Canvas.Helpers
                     length += Math.Sqrt((nx - x) * (nx - x) + (ny - y) * (ny - y));
                     if (length > MaxPredictedLengthPx) break;
                     ctx.LineTo(new Point(nx, ny), true, false);
-                    x = nx;
-                    y = ny;
+                    x = nx; y = ny;
                 }
             }
             geometry.Freeze();
-
             dc.PushOpacity(PredictionOpacity);
             var pen = new Pen(new SolidColorBrush(color), Math.Max(1.0, baseWidth * 0.6));
             pen.Freeze();
@@ -466,344 +423,438 @@ namespace Ink_Canvas.Helpers
         }
 
         /// <summary>
-        ///     节流重绘：在渲染优先级安排一次重绘，避免每次移动都立即重绘。
-        ///     渲染线程就绪时把帧推送到渲染线程（UI 线程只做快照）；未就绪/故障时回退 UI 线程重绘。
-        /// </summary>
-        public void RedrawThrottled()
-        {
-            if (_redrawScheduled) return;
-            _redrawScheduled = true;
-            Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
-            {
-                _redrawScheduled = false;
-                if (EnableCrossThreadPreview && !_rtBroken && !_rtReady) TryInitRtAsync();
-                if (_rtReady && !_rtBroken)
-                {
-                    PostRtFrame();
-                }
-                else
-                {
-                    Redraw();
-                }
-            }));
-        }
-
-        // ==== 跨线程渲染实现 ====
-
-        /// <summary>懒启动渲染线程（STA + 独立 Dispatcher）；启动期间前 1-2 帧走 UI 线程回退，不阻塞。</summary>
-        private static void TryStartRenderThread()
-        {
-            if (_rtDispatcher != null || _rtBroken || _rtStarting) return;
-            _rtStarting = true;
-            try
-            {
-                var thread = new Thread(() =>
-                {
-                    try
-                    {
-                        _rtDispatcher = Dispatcher.CurrentDispatcher;
-                        Dispatcher.Run();
-                    }
-                    catch (Exception ex)
-                    {
-                        LogHelper.WriteLogToFile("InkPreviewRenderer 线程异常，全局回退 UI 线程渲染 | " + ex.Message,
-                            LogHelper.LogType.Warning);
-                    }
-                    finally { _rtBroken = true; }
-                })
-                { Name = "InkPreviewRenderer", IsBackground = true, Priority = ThreadPriority.Highest };
-                thread.SetApartmentState(ApartmentState.STA);
-                thread.Start();
-                LogHelper.WriteLogToFile("InkPreviewRenderer 渲染线程已启动", LogHelper.LogType.Trace);
-            }
-            catch (Exception ex)
-            {
-                LogHelper.WriteLogToFile("渲染线程启动失败，回退 UI 线程渲染 | " + ex.Message, LogHelper.LogType.Warning);
-                _rtBroken = true;
-            }
-        }
-
-        /// <summary>非阻塞初始化本视觉的 HostVisual/VisualTarget 桥接；未就绪期间该笔走 UI 线程回退。</summary>
-        private void TryInitRtAsync()
-        {
-            if (_rtBroken || _rtReady || _rtInitRequested) return;
-            TryStartRenderThread();
-            var dispatcher = _rtDispatcher;
-            if (dispatcher == null) return; // 渲染线程尚未就绪：本帧走 UI 线程回退
-            _rtInitRequested = true;
-            try
-            {
-                // HostVisual 在 UI 线程创建并挂为本视觉子节点；VisualTarget 必须在渲染线程创建
-                _rtHostVisual = new HostVisual();
-                this.Children.Add(_rtHostVisual);
-                var host = _rtHostVisual;
-                dispatcher.BeginInvoke(new Action(() =>
-                {
-                    try
-                    {
-                        var target = new VisualTarget(host);
-                        _rtRootVisual = new ContainerVisual();
-                        target.RootVisual = _rtRootVisual;
-                        _rtVisualTarget = target;
-                        _rtReady = true;
-                        LogHelper.WriteLogToFile("跨线程渲染桥接就绪（HostVisual/VisualTarget）", LogHelper.LogType.Trace);
-                    }
-                    catch (Exception ex)
-                    {
-                        LogHelper.WriteLogToFile("跨线程渲染桥接失败，回退 UI 线程渲染 | " + ex.Message, LogHelper.LogType.Warning);
-                        _rtBroken = true;
-                    }
-                }), DispatcherPriority.Send);
-            }
-            catch (Exception ex)
-            {
-                LogHelper.WriteLogToFile("跨线程渲染初始化失败 | " + ex.Message, LogHelper.LogType.Warning);
-                _rtBroken = true;
-            }
-        }
-
-        /// <summary>UI 线程：把当前活动段做成一份不可变帧快照（供异步/同步推送共用）。</summary>
-        private RtFrame BuildCurrentFrame()
-        {
-            var pts = _currentStroke != null ? _currentStroke.StylusPoints : null;
-            if (pts == null || pts.Count == 0) return null;
-
-            var snapshot = new StylusPoint[pts.Count];
-            for (int i = 0; i < pts.Count; i++) snapshot[i] = pts[i];
-
-            int[] ticks = null;
-            if (_pointTicks.Count == pts.Count)
-            {
-                ticks = new int[pts.Count];
-                for (int i = 0; i < pts.Count; i++) ticks[i] = _pointTicks[i];
-            }
-
-            return new RtFrame
-            {
-                Points = snapshot,
-                Ticks = ticks,
-                Color = _drawingAttributes.Color,
-                Width = _drawingAttributes.Width,
-                Height = _drawingAttributes.Height,
-                FitToCurve = _drawingAttributes.FitToCurve,
-                IgnorePressure = _drawingAttributes.IgnorePressure,
-                IsHighlighter = _drawingAttributes.IsHighlighter
-            };
-        }
-
-        /// <summary>UI 线程：为活动段做点快照并推送到渲染线程（同帧合并，只保留最新帧）。</summary>
-        private void PostRtFrame()
-        {
-            try
-            {
-                var frame = BuildCurrentFrame();
-                if (frame == null) return;
-
-                var root = _rtRootVisual;
-                var dispatcher = _rtDispatcher;
-                if (root == null || dispatcher == null) { _rtReady = false; return; }
-
-                // 同帧合并：渲染线程未消费时只更新待渲染帧，避免渲染线程积压产生额外延迟
-                Action renderAction = () =>
-                {
-                    RtFrame f;
-                    lock (_rtFrameLock)
-                    {
-                        f = _rtPendingFrame;
-                        _rtPendingFrame = null;
-                        _rtFrameQueued = false;
-                    }
-                    RenderRtFrame(root, f);
-                };
-                lock (_rtFrameLock)
-                {
-                    _rtPendingFrame = frame;
-                    if (_rtFrameQueued) return;
-                    _rtFrameQueued = true;
-                }
-                dispatcher.BeginInvoke(renderAction, DispatcherPriority.Send);
-            }
-            catch (Exception ex)
-            {
-                LogHelper.WriteLogToFile("渲染帧推送失败，回退 UI 线程渲染 | " + ex.Message, LogHelper.LogType.Warning);
-                _rtBroken = true;
-                _rtReady = false;
-            }
-        }
-
-        /// <summary>
-        ///     抬笔交接用的同步推送：把最后一帧推到渲染线程并等待渲染完成再返回。
-        ///     作废在途帧，确保渲染线程上"最后一次绘制"就是当前完整快照，
-        ///     交接后真笔迹上屏时预览不会停在旧帧或残帧。渲染线程不访问任何 UI 对象，
-        ///     故 UI 线程 Invoke 等待不会形成锁环；渲染线程已关闭时按故障回退处理。
-        /// </summary>
-        private void PostRtFrameSync()
-        {
-            try
-            {
-                var frame = BuildCurrentFrame();
-                var root = _rtRootVisual;
-                var dispatcher = _rtDispatcher;
-                if (root == null || dispatcher == null) { _rtReady = false; return; }
-
-                // 作废排队中的旧帧：随后执行的 renderAction 读到 null 只会清空，
-                // 而本方法 Invoke 的渲染在其之后完成（同为 Send 优先级，FIFO），最终显示最新帧。
-                lock (_rtFrameLock)
-                {
-                    _rtPendingFrame = null;
-                }
-
-                // 带超时等待：渲染线程一旦变慢/卡死，UI 线程最多等 500ms 即放弃并全局回退，
-                // 避免"慢"（而非异常）场景把 UI 线程一起拖住。正常渲染一帧 <2ms，500ms 已极宽松。
-                // 用完成标志而非计时判定：Invoke 超时返回时标志未置位（委托未执行完），精确无误判。
-                var invokeDone = new ManualResetEventSlim(false);
-                dispatcher.Invoke(new Action(() =>
-                {
-                    try { RenderRtFrame(root, frame); }
-                    finally { invokeDone.Set(); }
-                }), DispatcherPriority.Send, System.Threading.CancellationToken.None,
-                    TimeSpan.FromMilliseconds(RtInvokeTimeoutMs));
-                if (!invokeDone.IsSet)
-                {
-                    LogHelper.WriteLogToFile("渲染线程同步推送超时，全局回退 UI 线程渲染", LogHelper.LogType.Warning);
-                    _rtBroken = true;
-                    _rtReady = false;
-                }
-            }
-            catch (Exception ex)
-            {
-                LogHelper.WriteLogToFile("渲染帧同步推送失败，回退 UI 线程渲染 | " + ex.Message, LogHelper.LogType.Warning);
-                _rtBroken = true;
-                _rtReady = false;
-            }
-        }
-
-        /// <summary>渲染线程：用快照重建活动段预览并整帧替换（真实点到达即整段重算=隐式纠偏）。</summary>
-        private static void RenderRtFrame(ContainerVisual root, RtFrame frame)
-        {
-            if (root == null) return;
-            try
-            {
-                if (frame != null && frame.Points != null && frame.Points.Length > 0)
-                {
-                    // 绘制属性在渲染线程侧用基元重建（DrawingAttributes 不可冻结跨线程）
-                    var attrs = new DrawingAttributes
-                    {
-                        Color = frame.Color,
-                        Width = frame.Width,
-                        Height = frame.Height,
-                        FitToCurve = frame.FitToCurve,
-                        IgnorePressure = frame.IgnorePressure,
-                        IsHighlighter = frame.IsHighlighter
-                    };
-                    var dv = new DrawingVisual();
-                    using (var dc = dv.RenderOpen())
-                    {
-                        var stroke = new Stroke(new StylusPointCollection(frame.Points))
-                        {
-                            DrawingAttributes = attrs
-                        };
-                        stroke.Draw(dc);
-
-                        if (EnableInkPrediction && frame.Ticks != null)
-                        {
-                            DrawPredictedTipCore(dc, frame.Points, frame.Ticks, frame.Color, frame.Width);
-                        }
-                    }
-                    root.Children.Clear();
-                    root.Children.Add(dv);
-                }
-                else
-                {
-                    root.Children.Clear();
-                }
-            }
-            catch (Exception ex)
-            {
-                LogHelper.WriteLogToFile("渲染线程帧渲染失败，全局回退 UI 线程渲染 | " + ex.Message, LogHelper.LogType.Warning);
-                _rtBroken = true;
-            }
-        }
-
-        /// <summary>
-        ///     抬笔交接/清理时调用：同步清空渲染线程侧的活动段内容，避免与真笔迹短暂叠加。
-        ///     用 Invoke 而非 BeginInvoke：必须等渲染线程真正清空后再让真笔迹上屏，
-        ///     否则 BeginInvoke 的清空可能晚于真笔迹绘制，造成"预览+真迹"双份叠加一帧。
+        /// 抬笔时通知渲染器回收本笔槽位：只异步清视觉/释桥，不等回执。
+        /// 上层已在本事件同一帧提交真笔迹并摘除预览容器，因此不存在可见的等待窗口。
         /// </summary>
         public void FinishPreview()
         {
-            // 渲染线程已故障/关闭时直接跳过：Redraw 早已回退 UI 线程渲染，无需再清渲染线程，
-            // 此时等待只会白卡（本方法每笔会被调用 2 次，各最多等 500ms）
-            if (_rtBroken) return;
-            var root = _rtRootVisual;
-            var dispatcher = _rtDispatcher;
-            if (root == null || dispatcher == null) return;
+            if (_finished) return;
+            _finished = true;
+            _redrawScheduled = false;
+            var surfaces = new List<PreviewSurface>(_surfaces);
+            _surfaces.Clear();
+            _surface = null;
+            bool reusable = false;
+            if (surfaces.Count == 1 && _hosts.Count == 1 && _hosts[0] == surfaces[0].Host)
+            {
+                reusable = InkPreviewRenderer.Retire(surfaces[0], true);
+            }
+            if (!reusable)
+            {
+                foreach (var surface in surfaces) InkPreviewRenderer.Retire(surface, true);
+                foreach (var host in _hosts)
+                {
+                    try { Children.Remove(host); } catch { }
+                }
+                _hosts.Clear();
+                _hostVisual = null;
+            }
+            // 正常路径：槽位在渲染线程上清空后被回收。回退路径的本地预览也要显式清掉。
+            if (_localPreviewVisible) HideLocalPreview();
+            if (InkPreviewRenderer.HasFailed) DiscardPreviewHosts();
+        }
+
+        public static void ShutdownPreviewRenderer() => InkPreviewRenderer.Shutdown();
+
+        public static implicit operator Stroke(StrokeVisual v) => throw new NotImplementedException();
+    }
+
+    internal sealed class PreviewFrame
+    {
+        public int BaseIndex;
+        public int TotalCount;
+        public StylusPoint[] Points;
+        public int[] Ticks;
+        public Color Color;
+        public double Width;
+        public double Height;
+        public bool FitToCurve;
+        public bool IgnorePressure;
+        public bool IsHighlighter;
+        public bool IsRectangle;
+        public Matrix TipTransform;
+        public int ConfirmedAfter;
+    }
+
+    internal sealed class PreviewSurface
+    {
+        public PreviewSurface(HostVisual host) { Host = host; }
+        public readonly HostVisual Host;
+        public VisualTarget Target;
+        public ContainerVisual Root;
+        public ContainerVisual Confirmed;
+        public DrawingVisual Active;
+        public DrawingAttributes Attributes;
+        public int ConfirmedCount;
+        public PreviewFrame Pending;
+        public bool Queued;
+        public bool Ready;
+        public bool Closed;
+        public bool InitRequested;
+        public bool Released;
+        public Action OnFailure;
+
+        public long FramesDropped;
+    }
+
+    /// <summary>
+    /// 进程内唯一的预览渲染线程。槽位随笔画创建，但线程和调度器常驻；
+    /// 追加点批量打包，最新帧覆盖未处理的旧帧。只有这个类使用渲染线程对象。
+    /// </summary>
+    internal static class InkPreviewRenderer
+    {
+        private static readonly object Gate = new object();
+        private static Dispatcher _dispatcher;
+        private static bool _failed;
+        private static bool _shutdown;
+        private static int _frameErrorLogged;
+
+        public static bool IsUsable => !_failed && !_shutdown;
+        public static bool HasFailed => _failed;
+
+
+        private static Dispatcher EnsureDispatcher()
+        {
+            if (_failed || _shutdown) return null;
+            Dispatcher existing;
+            lock (Gate)
+            {
+                if (_failed || _shutdown) return null;
+                existing = _dispatcher;
+                if (existing != null) return existing;
+            }
+            // 绝不在持 Gate 时等待渲染线程：它需要同一把锁来发布自己的 Dispatcher。
+            using (var ready = new ManualResetEventSlim(false))
+            {
+                try
+                {
+                    var thread = new Thread(() =>
+                    {
+                        try
+                        {
+                            var dispatcher = Dispatcher.CurrentDispatcher;
+                            lock (Gate)
+                            {
+                                if (_shutdown) return;
+                                _dispatcher = dispatcher;
+                            }
+                            ready.Set();
+                            Dispatcher.Run();
+                        }
+                        catch (Exception ex)
+                        {
+                            lock (Gate) { _failed = true; }
+                            DebugLog("InkPreviewRenderer 线程异常: " + ex.Message);
+                            ready.Set();
+                        }
+                    })
+                    { Name = "InkPreviewRenderer", IsBackground = true, Priority = ThreadPriority.AboveNormal };
+                    thread.SetApartmentState(ApartmentState.STA);
+                    thread.Start();
+                    ready.Wait(500);
+                }
+                catch (Exception ex)
+                {
+                    lock (Gate) { _failed = true; }
+                    DebugLog("InkPreviewRenderer 启动失败: " + ex.Message);
+                }
+            }
+            lock (Gate) { return _dispatcher; }
+        }
+
+        public static void Register(PreviewSurface surface, Action onFailure)
+        {
+            if (surface == null) return;
+            lock (surface)
+            {
+                if (surface.InitRequested || surface.Closed) return;
+                surface.InitRequested = true;
+                surface.OnFailure = onFailure;
+            }
+            var dispatcher = EnsureDispatcher();
+            if (dispatcher == null) { FailSurface(surface); return; }
             try
             {
-                lock (_rtFrameLock) { _rtPendingFrame = null; }
-                // 同步清空 + 释放本视觉的 VisualTarget：一笔一个 VisualTarget（WPF 要求用完 Dispose），
-                // 在渲染线程上释放（它是 DispatcherObject，跨线程 Dispose 会抛异常）；
-                // 先置空字段保证重复调用（抬笔交接 + CleanupTrackedStylus 各一次）不会二次 Dispose。
-                var targetToDispose = _rtVisualTarget;
-                _rtVisualTarget = null;
-                // 同样带超时：渲染线程卡死时不把 UI 线程拖住；超时视为渲染线程不可信，全局回退。
-                // 用完成标志而非计时判定：Invoke 超时返回时标志未置位（委托未执行完），精确无误判。
-                var invokeDone = new ManualResetEventSlim(false);
-                dispatcher.Invoke(new Action(() =>
+                var initAction = new Action(() =>
                 {
-                    try
+                    lock (surface)
                     {
-                        root.Children.Clear();
-                        targetToDispose?.Dispose();
+                        if (surface.Closed) return;
+                        try
+                        {
+                            surface.Target = new VisualTarget(surface.Host);
+                            surface.Root = new ContainerVisual();
+                            surface.Confirmed = new ContainerVisual();
+                            surface.Active = new DrawingVisual();
+                            surface.Root.Children.Add(surface.Confirmed);
+                            surface.Root.Children.Add(surface.Active);
+                            surface.Target.RootVisual = surface.Root;
+                            surface.Ready = true;
+                        }
+                        catch (Exception ex)
+                        {
+                            DebugLog("预览桥接失败，回退 UI 绘制: " + ex.ToString());
+                            surface.Closed = true;
+                        }
                     }
-                    finally { invokeDone.Set(); }
-                }), DispatcherPriority.Send, System.Threading.CancellationToken.None,
-                    TimeSpan.FromMilliseconds(RtInvokeTimeoutMs));
-                if (!invokeDone.IsSet)
-                {
-                    LogHelper.WriteLogToFile("渲染线程清理超时，全局回退 UI 线程渲染", LogHelper.LogType.Warning);
-                    _rtBroken = true;
-                    _rtReady = false;
-                }
+                });
+                // 第一次创建跨线程桥只需短暂等待（单次 < 1ms）；失败或超时后正常走 UI 回退。
+                if (!dispatcher.HasShutdownStarted) dispatcher.Invoke(initAction, DispatcherPriority.Send, System.Threading.CancellationToken.None, TimeSpan.FromMilliseconds(500));
+                else FailSurface(surface);
+            }
+            catch (TimeoutException) { }
+            catch (Exception ex) { DebugLog("预览桥接投递失败: " + ex.ToString()); }
+            bool ready;
+            lock (surface) ready = surface.Ready && !surface.Closed;
+            if (!ready) FailSurface(surface);
+        }
+
+        private static void FailSurface(PreviewSurface surface)
+        {
+            Action onFailure;
+            lock (surface)
+            {
+                if (surface.Closed) return;
+                surface.Closed = true;
+                surface.Pending = null;
+                onFailure = surface.OnFailure;
+            }
+            try { onFailure?.Invoke(); } catch { }
+        }
+
+        /// <summary>UI 线程打包新帧；若尚有未发布日期帧则只替换最新待渲染帧。</summary>
+        public static bool Post(PreviewSurface surface, PreviewFrame frame)
+        {
+            if (surface == null || frame == null) return false;
+            lock (surface)
+            {
+                if (surface.Closed || !surface.Ready || _dispatcher == null || _failed) return false;
+                if (surface.Pending != null) surface.FramesDropped++;
+                surface.Pending = frame;
+                if (surface.Queued) return true;
+                surface.Queued = true;
+            }
+            try
+            {
+                var drainAction = new Action(() => Drain(surface));
+                _dispatcher.BeginInvoke(DispatcherPriority.Render, drainAction);
+                return true;
             }
             catch
             {
-                // 渲染线程已关闭（应用退出竞态）时忽略：视觉树即将整体销毁，无需清理
+                lock (surface)
+                {
+                    surface.Queued = false;
+                    if (surface.Pending == frame) surface.Pending = null;
+                }
+                return false;
             }
         }
 
-        /// <summary>应用退出时关闭渲染线程（Window_Closed 调用）。</summary>
-        public static void ShutdownPreviewRenderer()
+        /// <summary>取消待处理帧并回收槽位；wait=true 时同步等待渲染线程清空，保证真笔迹不与旧预览叠加。</summary>
+        public static bool Retire(PreviewSurface surface, bool wait)
         {
-            try { _rtDispatcher?.InvokeShutdown(); } catch { }
-        }
-
-        /// <summary>
-        ///     投递到渲染线程 Dispose 本视觉的 VisualTarget（它是 DispatcherObject，只能在创建线程释放；
-        ///     渲染线程已死/不可用时放弃——此时只能靠进程退出回收，属可接受的极端场景）。
-        /// </summary>
-        private void DisposeRtVisualTarget()
-        {
-            var target = _rtVisualTarget;
-            _rtVisualTarget = null;
-            if (target == null) return;
-            var dispatcher = _rtDispatcher;
-            if (dispatcher == null) return;
+            if (surface == null) return true;
+            lock (surface)
+            {
+                surface.Closed = true;
+                surface.Pending = null;
+            }
+            var dispatcher = _dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted) return false;
             try
             {
-                dispatcher.BeginInvoke(new Action(() =>
+                var releaseAction = new Action(() => Release(surface));
+                if (wait)
                 {
-                    try { target.Dispose(); } catch { }
-                }), DispatcherPriority.Send);
+                    var done = new ManualResetEventSlim(false);
+                    dispatcher.Invoke(new Action(() => { try { releaseAction(); } finally { done.Set(); } }),
+                        DispatcherPriority.Send, System.Threading.CancellationToken.None, TimeSpan.FromMilliseconds(500));
+                    if (!done.IsSet)
+                    {
+                        lock (Gate) { _failed = true; }
+                        DebugLog("预览清理超时，全局回退 UI 线程渲染");
+                        return false;
+                    }
+                    return true;
+                }
+                dispatcher.BeginInvoke(DispatcherPriority.Send, releaseAction);
+                return false;
             }
-            catch { }
+            catch
+            {
+                lock (Gate) { _failed = true; }
+                return false;
+            }
         }
 
-        private readonly DrawingAttributes _drawingAttributes;
-
-        public static implicit operator Stroke(StrokeVisual v)
+        private static void Release(PreviewSurface surface)
         {
-            throw new NotImplementedException();
+            lock (surface)
+            {
+                if (surface.Released) return;
+                surface.Released = true;
+                try
+                {
+                    using (surface.Active?.RenderOpen()) { }
+                    surface.Confirmed?.Children.Clear();
+                    surface.Root?.Children.Clear();
+                    surface.Target?.Dispose();
+                }
+                catch (Exception ex) { DebugLog("预览槽位释放失败: " + ex.Message); }
+                surface.Target = null;
+                surface.Root = null;
+                surface.Confirmed = null;
+                surface.Active = null;
+                surface.Attributes = null;
+                surface.Ready = false;
+            }
+        }
+
+        private static void Drain(PreviewSurface surface)
+        {
+            while (true)
+            {
+                PreviewFrame frame;
+                lock (surface)
+                {
+                    if (surface.Closed || !surface.Ready)
+                    {
+                        surface.Queued = false;
+                        surface.Pending = null;
+                        return;
+                    }
+                    frame = surface.Pending;
+                    surface.Pending = null;
+                    if (frame == null) { surface.Queued = false; return; }
+                }
+                try
+                {
+                    int committed = Render(surface, frame);
+                    lock (surface)
+                    {
+                        if (committed > 0) surface.ConfirmedCount = Math.Max(surface.ConfirmedCount, committed);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (Interlocked.Exchange(ref _frameErrorLogged, 1) == 0)
+                        DebugLog("预览帧失败，保留 UI 回退: " + ex.Message);
+                    lock (Gate) { _failed = true; }
+                    lock (surface) { surface.Closed = true; surface.Pending = null; surface.Queued = false; }
+                    Release(surface);
+                    var onFailure = surface.OnFailure;
+                    try { onFailure?.Invoke(); } catch { }
+                    return;
+                }
+            }
+        }
+
+        /// <summary>返回本帧实际提交的确认点数；返回 0 表示本帧未绘制，不能推进 ConfirmedCount。</summary>
+        private static int Render(PreviewSurface surface, PreviewFrame frame)
+        {
+            if (frame.Points == null || frame.BaseIndex < 0) return 0;
+            int total = frame.TotalCount;
+            // 已确认块按 32 点提交。尾段 24 + 一次封块最多 31 点，因此核销到每帧可用点数的
+            // 最大 32 对齐点（已封块，但不跨过本帧的末尾）。活动段始终保留至少约 24 点。
+            int confirmedAfter = total >= StrokeVisual.ActiveTailPoints
+                ? (total / StrokeVisual.ConfirmedBlockPoints) * StrokeVisual.ConfirmedBlockPoints
+                : 0;
+            frame.ConfirmedAfter = confirmedAfter;
+            int oldConfirmed = surface.ConfirmedCount;
+            if (frame.BaseIndex > total - 1 || oldConfirmed - 1 > frame.BaseIndex)
+            {
+                // 槽位不跨笔复用。在途帧本就可能晚于 UI 读取到确认数；
+                // 无法映射的帧直接跳过，下一帧只送更新点，绝不能用错位索引建形。
+                return 0;
+            }
+            var attributes = surface.Attributes;
+            if (attributes == null)
+            {
+                attributes = new DrawingAttributes();
+                surface.Attributes = attributes;
+            }
+            attributes.Color = frame.Color;
+            attributes.Width = frame.Width;
+            attributes.Height = frame.Height;
+            attributes.FitToCurve = frame.FitToCurve;
+            attributes.IgnorePressure = frame.IgnorePressure;
+            attributes.IsHighlighter = frame.IsHighlighter;
+            attributes.StylusTip = frame.IsRectangle ? StylusTip.Rectangle : StylusTip.Ellipse;
+            attributes.StylusTipTransform = frame.TipTransform;
+
+            if (confirmedAfter > oldConfirmed)
+            {
+                int anchor = oldConfirmed > 0 ? oldConfirmed - 1 : 0;
+                if (anchor < frame.BaseIndex || confirmedAfter > frame.BaseIndex + frame.Points.Length)
+                {
+                    // UI 读到旧确认数时可能晚到：只再推进到该帧实际携带的最后一块（32 个点一块，SSize 最大 31）。
+                    // 过度推进会让后续帧重放已封存的块，形成断点/重复段；因此只消费有块边界的最后一块。
+                    if (confirmedAfter - 32 >= oldConfirmed) confirmedAfter -= 32;
+                    else confirmedAfter = oldConfirmed;
+                }
+            }
+            if (confirmedAfter > oldConfirmed)
+            {
+                int anchor = oldConfirmed > 0 ? oldConfirmed - 1 : 0;
+                var chunk = new StylusPointCollection(confirmedAfter - anchor);
+                for (int i = anchor; i < confirmedAfter; i++) chunk.Add(frame.Points[i - frame.BaseIndex]);
+                var dv = new DrawingVisual();
+                using (var dc = dv.RenderOpen())
+                {
+                    new Stroke(chunk) { DrawingAttributes = attributes }.Draw(dc);
+                }
+                surface.Confirmed.Children.Add(dv);
+                surface.ConfirmedCount = confirmedAfter;
+            }
+
+            int activeAnchor = confirmedAfter > 0 ? confirmedAfter - 1 : 0;
+            if (activeAnchor < frame.BaseIndex || activeAnchor >= total) return confirmedAfter > oldConfirmed ? confirmedAfter : 0;
+            int tailCount = total - activeAnchor;
+            if (tailCount > frame.BaseIndex + frame.Points.Length - activeAnchor) return confirmedAfter > oldConfirmed ? confirmedAfter : 0;
+            var active = new StylusPointCollection(tailCount);
+            for (int i = activeAnchor; i < total; i++) active.Add(frame.Points[i - frame.BaseIndex]);
+            using (var dc = surface.Active.RenderOpen())
+            {
+                new Stroke(active) { DrawingAttributes = attributes }.Draw(dc);
+                if (active.Count >= 3)
+                {
+                    // 预测只用尾三点，避免为整笔克隆时间戳。
+                    var lastPts = new StylusPoint[3];
+                    var lastTicks = new int[3];
+                    for (int j = 0; j < 3; j++)
+                    {
+                        lastPts[j] = active[active.Count - 3 + j];
+                        int logical = total - 3 + j;
+                        int index = logical - frame.BaseIndex;
+                        if (index < 0 || index >= frame.Ticks.Length || frame.Ticks[index] <= 0)
+                        {
+                            lastTicks = null;
+                            break;
+                        }
+                        lastTicks[j] = frame.Ticks[index];
+                    }
+                    if (lastTicks != null) StrokeVisual.DrawPredictedTipCore(dc, lastPts, lastTicks, frame.Color, frame.Width);
+                }
+            }
+            return confirmedAfter > oldConfirmed ? confirmedAfter : 0;
+        }
+
+        private static void DebugLog(string message)
+        {
+            try { LogHelper.WriteLogToFile(message, LogHelper.LogType.Warning); } catch { }
+        }
+
+        public static void Shutdown()
+        {
+            Dispatcher dispatcher;
+            lock (Gate)
+            {
+                _shutdown = true;
+                dispatcher = _dispatcher;
+                _dispatcher = null;
+            }
+            try { dispatcher?.InvokeShutdown(); } catch { }
         }
     }
 }

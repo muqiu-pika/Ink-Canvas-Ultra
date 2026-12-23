@@ -211,7 +211,120 @@ namespace Ink_Canvas
         /// DrawingAttributes.Clone() + 对已登记笔迹的线性 Contains，合计 O(n²)/帧。
         /// </summary>
         private bool _suppressAttributeBookkeeping;
+        private int _strokesHistorySerial;
         private TimeMachine timeMachine = new TimeMachine();
+
+        private bool _reviewedPreviewState;
+        private bool _isApplyingHistory;
+        private int _strokeCheckVersion;
+        private readonly HashSet<Stroke> _strokesWithKnownSubscriptions = new HashSet<Stroke>();
+
+        /// <summary>跨过整批预览时重新同步逐笔订阅与基线，避免把尚未提交的变换重复写进撤销栈。</summary>
+        private void RebindHistoryStrokes(IEnumerable<Stroke> strokes)
+        {
+            if (strokes == null || inkCanvas == null) return;
+            var live = new HashSet<Stroke>(inkCanvas.Strokes);
+            foreach (Stroke stroke in strokes)
+            {
+                if (stroke == null || !live.Contains(stroke)) continue;
+                EnsureHistoryEvents(stroke);
+                StrokeInitialHistory[stroke] = stroke.StylusPoints.Clone();
+                if (StrokeManipulationHistory != null) StrokeManipulationHistory.Remove(stroke);
+            }
+            PruneHistoryReferences();
+        }
+
+        private void AttachHistoryEvents(Stroke stroke)
+        {
+            stroke.StylusPointsChanged -= Stroke_StylusPointsChanged;
+            stroke.StylusPointsReplaced -= Stroke_StylusPointsReplaced;
+            stroke.DrawingAttributesChanged -= Stroke_DrawingAttributesChanged;
+            EnsureHistoryEvents(stroke);
+        }
+
+        /// <summary>已有订阅不重复挂；抬升预览后依赖周期性引用对账在真实事件到达前补齐。</summary>
+        private void EnsureHistoryEvents(Stroke stroke)
+        {
+            if (stroke == null || !_strokesWithKnownSubscriptions.Add(stroke)) return;
+            stroke.StylusPointsChanged += Stroke_StylusPointsChanged;
+            stroke.StylusPointsReplaced += Stroke_StylusPointsReplaced;
+            stroke.DrawingAttributesChanged += Stroke_DrawingAttributesChanged;
+        }
+
+        private void ReconcileHistoryEvents()
+        {
+            if (_reviewedPreviewState || _isApplyingHistory || inkCanvas?.Strokes == null) return;
+            var current = new HashSet<Stroke>();
+            foreach (Stroke stroke in inkCanvas.Strokes)
+            {
+                if (stroke == null) continue;
+                current.Add(stroke);
+                EnsureHistoryEvents(stroke);
+            }
+            _strokesWithKnownSubscriptions.IntersectWith(current);
+            _strokesWithKnownSubscriptions.UnionWith(current);
+        }
+
+        /// <summary>预览抬升后先卸下逐笔监听，提交几何后恢复；所有延迟回调共用此屏障。</summary>
+        private void SetStrokeHistoryPreviewBarrier(bool active, StrokeCollection changed = null)
+        {
+            if (_reviewedPreviewState == active) return;
+            _reviewedPreviewState = active;
+            if (active)
+            {
+                foreach (Stroke stroke in _strokesWithKnownSubscriptions)
+                {
+                    if (stroke == null) continue;
+                    stroke.StylusPointsChanged -= Stroke_StylusPointsChanged;
+                    stroke.StylusPointsReplaced -= Stroke_StylusPointsReplaced;
+                    stroke.DrawingAttributesChanged -= Stroke_DrawingAttributesChanged;
+                }
+                _strokesWithKnownSubscriptions.Clear();
+                return;
+            }
+            DrawingAttributesHistory.Clear();
+            foreach (var flagList in DrawingAttributesHistoryFlag.Values) flagList.Clear();
+            RebindHistoryStrokes(changed ?? inkCanvas.Strokes);
+        }
+
+        /// <summary>撤销/重做之后，当前绘图对象重新成为后续增量编辑的基线；清除尚未提交的混合状态。</summary>
+        private void RefreshHistoryAfterUndoRedo()
+        {
+            StrokeManipulationHistory = null;
+            ElementsManipulationHistory = null;
+            DrawingAttributesHistory.Clear();
+            foreach (var flagList in DrawingAttributesHistoryFlag.Values) flagList.Clear();
+            ReconcileHistoryEvents();
+            foreach (Stroke stroke in inkCanvas.Strokes)
+                if (stroke != null) StrokeInitialHistory[stroke] = stroke.StylusPoints.Clone();
+            PruneHistoryReferences();
+            PruneElementsInitialHistory();
+        }
+
+
+        private void PruneHistoryReferences()
+        {
+            var live = new HashSet<Stroke>();
+            if (inkCanvas?.Strokes != null) foreach (Stroke s in inkCanvas.Strokes) live.Add(s);
+            timeMachine.CollectHistoryStrokes(live, includeRedo: true);
+            if (StrokeManipulationHistory != null) foreach (var pair in StrokeManipulationHistory) live.Add(pair.Key);
+            if (DrawingAttributesHistory != null) foreach (var pair in DrawingAttributesHistory) live.Add(pair.Key);
+            var stale = new List<Stroke>();
+            foreach (var key in StrokeInitialHistory.Keys) if (!live.Contains(key)) stale.Add(key);
+            foreach (var stroke in stale) StrokeInitialHistory.Remove(stroke);
+            foreach (var flagList in DrawingAttributesHistoryFlag.Values) flagList.RemoveWhere(s => !live.Contains(s));
+            _strokesWithKnownSubscriptions.RemoveWhere(s => !live.Contains(s));
+        }
+
+        private void ReleaseHistoryAfterUndoTrim()
+        {
+            if (StrokeInitialHistory.Count == 0) return;
+            var live = new HashSet<Stroke>();
+            if (inkCanvas?.Strokes != null) foreach (Stroke stroke in inkCanvas.Strokes) live.Add(stroke);
+            timeMachine.CollectHistoryStrokes(live, includeRedo: false);
+            foreach (Stroke stroke in new List<Stroke>(StrokeInitialHistory.Keys))
+                if (!live.Contains(stroke)) StrokeInitialHistory.Remove(stroke);
+        }
 
         public UIElement GetElementByTimestamp(InkCanvas inkCanvas, string timestamp)
         {
@@ -300,6 +413,18 @@ namespace Ink_Canvas
             }
             else if (item.CommitType == TimeMachineHistoryType.Manipulation)
             {
+                if (item.AffineTransforms != null && item.AffineTransforms.Count > 0)
+                {
+                    bool priorApply = _isApplyingHistory;
+            _isApplyingHistory = true;
+                    try
+                    {
+                        bool forward = !item.StrokeHasBeenCleared;
+                        foreach (StrokeAffineTransform step in item.AffineTransforms)
+                            StrokeAffineHistory.Apply(inkCanvas.Strokes, step, forward);
+                    }
+                    finally { _isApplyingHistory = priorApply; }
+                }
                 if (!item.StrokeHasBeenCleared)
                 {
                     if(item.StylusPointDictionary != null)
@@ -473,6 +598,8 @@ namespace Ink_Canvas
 
         private void StrokesOnStrokesChanged(object sender, StrokeCollectionChangedEventArgs e)
         {
+            _strokesHistorySerial++;
+
             if (!isHidingSubPanelsWhenInking)
             {
                 isHidingSubPanelsWhenInking = true;
@@ -481,6 +608,7 @@ namespace Ink_Canvas
 
             foreach (var stroke in e?.Removed)
             {
+                _strokesWithKnownSubscriptions.Remove(stroke);
                 stroke.StylusPointsChanged -= Stroke_StylusPointsChanged;
                 stroke.StylusPointsReplaced -= Stroke_StylusPointsReplaced;
                 stroke.DrawingAttributesChanged -= Stroke_DrawingAttributesChanged;
@@ -494,16 +622,17 @@ namespace Ink_Canvas
                 }
             }
             // 选择/整页预览抬升时笔迹只是暂离集合，逐笔记账没有意义且是 O(n²) 卡顿源。
-            if (!_selectionPreviewActive && !_canvasPreviewGestureActive)
+            if (!_selectionPreviewActive && !_canvasPreviewGestureActive && !_reviewedPreviewState)
             {
                 foreach (var stroke in e?.Added)
                 {
-                    stroke.StylusPointsChanged += Stroke_StylusPointsChanged;
-                    stroke.StylusPointsReplaced += Stroke_StylusPointsReplaced;
-                    stroke.DrawingAttributesChanged += Stroke_DrawingAttributesChanged;
+                    AttachHistoryEvents(stroke);
                     StrokeInitialHistory[stroke] = stroke.StylusPoints.Clone();
                 }
             }
+            if (!_reviewedPreviewState && (_strokeCheckVersion++ & 31) == 0) ReconcileHistoryEvents();
+            if (_currentCommitType != CommitReason.CodeInput && !_reviewedPreviewState && (_strokesHistorySerial & 31) == 0 && StrokeInitialHistory.Count > 256)
+                PruneHistoryReferences();
 
             // 弧形控制点：只有「这条曲线本身被擦掉/撤销」才收起控制点。
             // 不要再按 e.Added.Count > 0 收起：弧每次松手 CommitArcEdit 都会 Strokes.Add 一条新曲线，
@@ -585,6 +714,7 @@ namespace Ink_Canvas
         {
             if (!(sender is Stroke key)) return;
             if (e == null) return;
+            if (_isApplyingHistory || _reviewedPreviewState) return;
             // 手势烘焙期间由调用方整体补记账（见 MW_GestureTransform.CommitCanvasGestureHistory），
             // 这里逐笔处理会对 N 笔各做一次 Clone + 线性 Contains，白付 O(n²)。
             if (_suppressAttributeBookkeeping) return;
@@ -636,6 +766,7 @@ namespace Ink_Canvas
         private void Stroke_StylusPointsReplaced(object sender, StylusPointsReplacedEventArgs e)
         {
             if (!(sender is Stroke stroke)) return;
+            if (_isApplyingHistory || _reviewedPreviewState) return;
             if (e?.NewStylusPoints != null)
             {
                 StrokeInitialHistory[stroke] = e.NewStylusPoints.Clone();
@@ -647,12 +778,13 @@ namespace Ink_Canvas
         private void Stroke_StylusPointsChanged(object sender, EventArgs e)
         {
             if (!(sender is Stroke stroke)) return;
+            if (_isApplyingHistory || _reviewedPreviewState) return;
 
             // 手势预览（整页 RenderTransform / 选择抬升）期间不记账：
             // 这段时期笔迹几何由预览层承载，真实点集没有变化，
             // 而旧逻辑会在这里对每一笔做一次 StylusPoints.Clone()，
             // 叠加下面 GetSelectedStrokes() 的全量扫描，在笔多时是 O(n²)。
-            if (_canvasPreviewGestureActive || _selectionPreviewActive) return;
+            if (_canvasPreviewGestureActive || _selectionPreviewActive || _reviewedPreviewState) return;
 
             if (!StrokeInitialHistory.TryGetValue(stroke, out var initial))
             {
