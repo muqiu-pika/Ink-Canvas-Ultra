@@ -239,6 +239,7 @@ namespace Ink_Canvas
         private dynamic ToggleSwitchIsSecondConfimeWhenShutdownApp => FindXamlPart(SettingsWindow, nameof(ToggleSwitchIsSecondConfimeWhenShutdownApp));
         private dynamic ToggleSwitchIsEnableEdgeGestureUtil => FindXamlPart(SettingsWindow, nameof(ToggleSwitchIsEnableEdgeGestureUtil));
         private dynamic ToggleSwitchIsEnableSilentRestartOnCrash => FindXamlPart(SettingsWindow, nameof(ToggleSwitchIsEnableSilentRestartOnCrash));
+        private dynamic ToggleSwitchIsEnableDpiDisplayFix => FindXamlPart(SettingsWindow, nameof(ToggleSwitchIsEnableDpiDisplayFix));
         private dynamic SettingsSection_Auto => FindXamlPart(SettingsWindow, nameof(SettingsSection_Auto));
         private dynamic SettingsSection_PluginWorkshop => FindXamlPart(SettingsWindow, nameof(SettingsSection_PluginWorkshop));
         private dynamic ToggleSwitchAutoFoldInEasiNote => FindXamlPart(SettingsWindow, nameof(ToggleSwitchAutoFoldInEasiNote));

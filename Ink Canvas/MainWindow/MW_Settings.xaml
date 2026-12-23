@@ -3902,6 +3902,38 @@
 
                                 </ikw:SimpleStackPanel>
 
+                                <ikw:SimpleStackPanel HorizontalAlignment="Left" Orientation="Horizontal">
+
+                                    <ikw:SimpleStackPanel Width="50">
+
+                                        <ui:ToggleSwitch
+
+                                            Name="ToggleSwitchIsEnableDpiDisplayFix"
+
+                                            IsOn="True"
+
+                                            OffContent="关"
+
+                                            OnContent="开"
+
+                                            Toggled="ToggleSwitchIsEnableDpiDisplayFix_Toggled" />
+
+                                    </ikw:SimpleStackPanel>
+
+                                    <TextBlock
+
+                                        Margin="0,0,14,0"
+
+                                        VerticalAlignment="Center"
+
+                                        FontSize="14"
+
+                                        Foreground="{DynamicResource PopupWindowForeground}"
+
+                                        Text="DPI/分辨率变化时自动修正浮动栏位置" />
+
+                                </ikw:SimpleStackPanel>
+
                             </ikw:SimpleStackPanel>
 
                         </GroupBox>
@@ -5391,4 +5423,3 @@
 
     </Border>
 </Window>
-

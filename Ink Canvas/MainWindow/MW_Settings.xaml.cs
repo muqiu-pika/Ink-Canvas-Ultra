@@ -699,6 +699,11 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchIsEnableSilentRestartOnCrash_Toggled), sender, e);
         }
 
+        private void ToggleSwitchIsEnableDpiDisplayFix_Toggled(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(ToggleSwitchIsEnableDpiDisplayFix_Toggled), sender, e);
+        }
+
         private void ToggleSwitchIsLogEnabled_Toggled(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(ToggleSwitchIsLogEnabled_Toggled), sender, e);

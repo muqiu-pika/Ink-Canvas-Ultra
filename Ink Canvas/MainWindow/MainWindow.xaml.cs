@@ -164,6 +164,9 @@ namespace Ink_Canvas
             inkCanvas.Strokes.StrokesChanged += StrokesOnStrokesChanged;
 
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChangedForDpiFix;
+            DpiChanged += MainWindow_DpiChangedForDpiFix;
+            SizeChanged += MainWindow_SizeChangedForDpiFix;
             try
             {
                 if (File.Exists("SpecialVersion.ini")) SpecialVersionResetToSuggestion_Click();
@@ -622,6 +625,70 @@ namespace Ink_Canvas
             if (VideoPresenterSidebar.Visibility == Visibility.Visible)
             {
                 AutoCalculatePhotoAreaHeight();
+            }
+        }
+
+        // DPI / 分辨率变化后，浮动栏可能落在屏幕外；延迟检查并在必要时拉回可见区域。
+        private DispatcherTimer _dpiDisplayFixTimer;
+        private bool _dpiDisplayFixPending;
+
+        private void ScheduleDpiDisplayFix()
+        {
+            if (Settings?.Advanced?.IsEnableDpiDisplayFix != true || _dpiDisplayFixPending) return;
+            _dpiDisplayFixPending = true;
+            if (_dpiDisplayFixTimer == null)
+            {
+                _dpiDisplayFixTimer = new DispatcherTimer(DispatcherPriority.Background)
+                {
+                    Interval = TimeSpan.FromMilliseconds(300)
+                };
+                _dpiDisplayFixTimer.Tick += (s, e) =>
+                {
+                    _dpiDisplayFixTimer.Stop();
+                    _dpiDisplayFixPending = false;
+                    TryFixFloatingBarAfterDisplayChange();
+                };
+            }
+            _dpiDisplayFixTimer.Start();
+        }
+
+        private void SystemEvents_DisplaySettingsChangedForDpiFix(object sender, EventArgs e)
+        {
+            Dispatcher.BeginInvoke(new Action(ScheduleDpiDisplayFix));
+        }
+
+        private void MainWindow_DpiChangedForDpiFix(object sender, DpiChangedEventArgs e)
+        {
+            if (e.OldDpi.DpiScaleX == e.NewDpi.DpiScaleX || e.OldDpi.DpiScaleY == e.NewDpi.DpiScaleY) return;
+            ScheduleDpiDisplayFix();
+        }
+
+        private void MainWindow_SizeChangedForDpiFix(object sender, SizeChangedEventArgs e)
+        {
+            if (IsLoaded && (e.NewSize.Width < e.PreviousSize.Width || e.NewSize.Height < e.PreviousSize.Height))
+                ScheduleDpiDisplayFix();
+        }
+
+        private void TryFixFloatingBarAfterDisplayChange()
+        {
+            try
+            {
+                if (Settings?.Advanced?.IsEnableDpiDisplayFix != true) return;
+                if (!IsLoaded || ViewboxFloatingBar == null || ViewboxFloatingBar.Visibility != Visibility.Visible) return;
+                if (isFloatingBarFolded || BtnPPTSlideShowEnd.Visibility == Visibility.Visible || currentMode == 1) return;
+                if (!Helpers.IsOutsideOfScreenHelper.IsOutsideOfScreen(ViewboxFloatingBar)) return;
+
+                // 锁定坐标已失效，回退到自动居中计算；用户下次拖动可重新锁定。
+                pointDesktop = new System.Windows.Point(-1, -1);
+                Settings.Appearance.FloatingBarPositionLockedX = double.NaN;
+                Settings.Appearance.FloatingBarPositionLockedY = double.NaN;
+                ViewboxFloatingBarMarginAnimation();
+                ShowNotificationAsync("检测到 DPI/分辨率变化，已自动修正浮动栏位置");
+                SaveSettingsToFile();
+            }
+            catch (Exception ex)
+            {
+                LogHelper.WriteLogToFile("DPI/分辨率变化修正浮动栏失败 | " + ex.Message, LogHelper.LogType.Warning);
             }
         }
 
@@ -1775,6 +1842,8 @@ namespace Ink_Canvas
             try { Helpers.StrokeVisual.ShutdownPreviewRenderer(); } catch { }
             // 反订阅全局系统事件（应用级事件链会持有本窗口引用）
             try { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged; } catch { }
+            try { Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChangedForDpiFix; } catch { }
+            try { _dpiDisplayFixTimer?.Stop(); } catch { }
             UnhookInputDeviceNotifications();
             StopSingleInstanceCommandServer();
             // 通知所有 plugin 主程序即将退出

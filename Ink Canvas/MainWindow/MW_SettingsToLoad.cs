@@ -703,6 +703,7 @@ namespace Ink_Canvas
                 // 注：DisableEdgeGestures 的实际调用已移到 ApplySettingsSideEffects()
 
                 ToggleSwitchIsEnableSilentRestartOnCrash.IsOn = Settings.Advanced.IsEnableSilentRestartOnCrash;
+                ToggleSwitchIsEnableDpiDisplayFix.IsOn = Settings.Advanced.IsEnableDpiDisplayFix;
             }
             else
             {

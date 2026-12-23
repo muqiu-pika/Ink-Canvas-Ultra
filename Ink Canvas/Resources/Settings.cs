@@ -424,6 +424,12 @@ namespace Ink_Canvas
         [JsonProperty("isEnableEdgeGestureUtil")]
         public bool IsEnableEdgeGestureUtil { get; set; } = false;
 
+        /// <summary>
+        /// 分辨率/DPI 变化或窗口被意外改小后，自动把浮动栏拉回屏幕可见区域。
+        /// </summary>
+        [JsonProperty("isEnableDpiDisplayFix")]
+        public bool IsEnableDpiDisplayFix { get; set; } = true;
+
         [JsonProperty("isLogEnabled")]
         public bool IsLogEnabled { get; set; } = true;
 
