@@ -1569,6 +1569,13 @@ namespace Ink_Canvas
             SaveSettingsToFile();
         }
 
+        private void ToggleSwitchDisableRealTimeStylus_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (!isLoaded || _isLoadingSettings) return;
+            Settings.Advanced.DisableRealTimeStylus = ToggleSwitchDisableRealTimeStylus.IsOn;
+            SaveSettingsToFile();
+        }
+
         private void ToggleSwitchIsLogEnabled_Toggled(object sender, RoutedEventArgs e)
         {
             if (!isLoaded || _isLoadingSettings) return;

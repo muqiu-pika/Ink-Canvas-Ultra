@@ -714,6 +714,11 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchIsQuadIR_Toggled), sender, e);
         }
 
+        private void ToggleSwitchDisableRealTimeStylus_Toggled(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(ToggleSwitchDisableRealTimeStylus_Toggled), sender, e);
+        }
+
         private void ToggleSwitchIsSecondConfimeWhenShutdownApp_Toggled(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(ToggleSwitchIsSecondConfimeWhenShutdownApp_Toggled), sender, e);
