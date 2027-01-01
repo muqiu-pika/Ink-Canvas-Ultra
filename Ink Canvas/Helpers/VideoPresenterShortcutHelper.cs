@@ -44,8 +44,8 @@ namespace Ink_Canvas.Helpers
 
                 string shortcutPath = GetShortcutPath();
 
-                var shell = new IWshRuntimeLibrary.WshShell();
-                var shortcut = (IWshRuntimeLibrary.IWshShortcut)shell.CreateShortcut(shortcutPath);
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                var shortcut = shell.CreateShortcut(shortcutPath);
                 shortcut.TargetPath = exePath;
                 shortcut.Arguments = App.VideoPresenterLaunchArgument;
                 shortcut.WorkingDirectory = App.RootPath;
