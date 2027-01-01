@@ -90,26 +90,6 @@ namespace Ink_Canvas
 
         readonly Timer timer = new Timer();
 
-        private void Grid_MouseUp(object sender, MouseButtonEventArgs e)
-        {
-            if (isTimerRunning) return;
-            if (ProcessBarTime.Visibility == Visibility.Visible && isTimerRunning == false)
-            {
-                ProcessBarTime.Visibility = Visibility.Collapsed;
-                GridAdjustHour.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                ProcessBarTime.Visibility = Visibility.Visible;
-                GridAdjustHour.Visibility = Visibility.Collapsed;
-
-                if (hour == 0 && minute == 0 && second == 0)
-                {
-                    second = 1;
-                    TextBlockSecond.Text = second.ToString("00");
-                }
-            }
-        }
 
         private void Button_Click(object sender, RoutedEventArgs e)
         {
@@ -198,7 +178,7 @@ namespace Ink_Canvas
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             ProcessBarTime.Visibility = Visibility.Visible;
-            GridAdjustHour.Visibility = Visibility.Collapsed;
+            GridAdjustHour.Visibility = Visibility.Visible;
             BorderStopTime.Visibility = Visibility.Collapsed;
         }
 
@@ -218,7 +198,7 @@ namespace Ink_Canvas
 
         private void BtnReset_MouseUp(object sender, MouseButtonEventArgs e)
         {
-            if (!isTimerRunning)
+            if (isTimerRunning)
             {
                 TextBlockHour.Text = hour.ToString("00");
                 TextBlockMinute.Text = minute.ToString("00");
@@ -226,16 +206,7 @@ namespace Ink_Canvas
                 BtnResetCover.Visibility = Visibility.Visible;
                 BtnStartCover.Visibility = Visibility.Collapsed;
                 BorderStopTime.Visibility = Visibility.Collapsed;
-                return;
-            }
-            else if (isTimerRunning && isPaused)
-            {
-                TextBlockHour.Text = hour.ToString("00");
-                TextBlockMinute.Text = minute.ToString("00");
-                TextBlockSecond.Text = second.ToString("00");
-                BtnResetCover.Visibility = Visibility.Visible;
-                BtnStartCover.Visibility = Visibility.Collapsed;
-                BorderStopTime.Visibility = Visibility.Collapsed;
+                GridAdjustHour.Visibility = Visibility.Visible;
                 SymbolIconStart.Glyph = "\uEdb5";
                 SymbolIconStartCover.Glyph = "\uEdb5";
                 isTimerRunning = false;
@@ -243,12 +214,6 @@ namespace Ink_Canvas
                 isPaused = false;
                 ProcessBarTime.CurrentValue = 0;
                 ProcessBarTime.IsPaused = false;
-            }
-            else
-            {
-                UpdateStopTime();
-                startTime = DateTime.Now;
-                Timer_Elapsed(timer, null);
             }
         }
 
@@ -289,7 +254,7 @@ namespace Ink_Canvas
                 SymbolIconStart.Glyph = "\uEdb4";
                 SymbolIconStartCover.Glyph = "\uEdb4";
                 BtnResetCover.Visibility = Visibility.Collapsed;
-
+                GridAdjustHour.Visibility = Visibility.Collapsed;
                 if (totalSeconds <= 10)
                 {
                     timer.Interval = 20;
