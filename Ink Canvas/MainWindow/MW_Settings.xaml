@@ -4334,6 +4334,39 @@
 
                                 </ikw:SimpleStackPanel>
 
+                                <ikw:SimpleStackPanel HorizontalAlignment="Left" Orientation="Horizontal">
+
+                                        <ikw:SimpleStackPanel Width="50">
+
+                                            <ui:ToggleSwitch
+
+                                                x:Name="ToggleSwitchAutoFoldAfterPPTSlideShowQuit"
+
+                                                FontWeight="Bold"
+
+                                                IsOn="False"
+
+                                                OffContent="关"
+
+                                                OnContent="开"
+
+                                                Toggled="ToggleSwitchAutoFoldAfterPPTSlideShowQuit_Toggled" />
+
+                                        </ikw:SimpleStackPanel>
+
+                                        <TextBlock
+
+                                            Margin="0,0,14,0"
+
+                                            VerticalAlignment="Center"
+
+                                            FontSize="14"
+
+                                            Foreground="{DynamicResource PopupWindowForeground}"
+
+                                            Text="结束PPT 放映时自动收纳至侧边栏" />
+                                </ikw:SimpleStackPanel>
+
                                 <Border
                                     Height="1"
                                     Margin="0,4,0,4"

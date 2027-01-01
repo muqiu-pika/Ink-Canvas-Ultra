@@ -816,6 +816,7 @@ namespace Ink_Canvas
                 {
                     ToggleSwitchAutoFoldInPPTSlideShow.IsOn = false;
                 }
+                ToggleSwitchAutoFoldAfterPPTSlideShowQuit.isOn = Settings.Automation.IsAutoFoldAfterPPTSlideShowQuit;
                 // 注：timerKillProcess 的启停已移到 ApplySettingsSideEffects()，
                 // 否则启动后不查杀希沃 PPT 小工具（PPTService / SeewoIwbAssistant），
                 // 表现为希沃小工具与 ICU 悬浮栏并存，且重启系统后复发。

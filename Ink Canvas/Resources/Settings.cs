@@ -351,6 +351,9 @@ namespace Ink_Canvas
         [JsonProperty("isAutoFoldInPPTSlideShow")]
         public bool IsAutoFoldInPPTSlideShow { get; set; } = false;
 
+        [JsonProperty("isAutoFoldAfterPPTSlideShowQuit")]
+        public bool IsAutoFoldAfterPPTSlideShowQuit { get; set; } = false;
+
         [JsonProperty("isAutoKillPptService")]
         public bool IsAutoKillPptService { get; set; } = false;
 

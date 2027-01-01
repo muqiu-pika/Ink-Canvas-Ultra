@@ -524,6 +524,11 @@ namespace Ink_Canvas
             InvokeMainWindowHandler(nameof(ToggleSwitchAutoFoldInPPTSlideShow_Toggled), sender, e);
         }
 
+        private void ToggleSwitchAutoFoldAfterPPTSlideShowQuit_Toggled(object sender, RoutedEventArgs e)
+        {
+            InvokeMainWindowHandler(nameof(ToggleSwitchAutoFoldAfterPPTSlideShowQuit_Toggled), sender, e);
+        }
+
         private void ToggleSwitchAutoFoldInSeewoPincoTeacher_Toggled(object sender, RoutedEventArgs e)
         {
             InvokeMainWindowHandler(nameof(ToggleSwitchAutoFoldInSeewoPincoTeacher_Toggled), sender, e);

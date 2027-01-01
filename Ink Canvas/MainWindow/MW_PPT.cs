@@ -1111,7 +1111,11 @@ namespace Ink_Canvas
             // 因此 UI 操作统一走 Dispatcher（异步投递，绝不同步等待 UI 线程），COM 对象（Pres）只在事件线程上读取。
             _ = Application.Current.Dispatcher.BeginInvoke((Action)(() =>
             {
-                if (isFloatingBarFolded) UnFoldFloatingBar_MouseUp(null, null);
+                if (Settings.Automation.IsAutoFoldAfterPPTSlideShowQuit && !isFloatingBarFolded)
+                {
+                    FoldFloatingBar_Click(null, null);
+                }
+                else if (isFloatingBarFolded) UnFoldFloatingBar_MouseUp(null, null);
             }));
 
             LogHelper.WriteLogToFile(string.Format("PowerPoint Slide Show End"), LogHelper.LogType.Event);
