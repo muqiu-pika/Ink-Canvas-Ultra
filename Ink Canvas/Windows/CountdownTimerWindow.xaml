@@ -230,27 +230,7 @@
                                         Text="-5" />
                                 </Button>
                             </ikw:SimpleStackPanel>
-                            <Border x:Name="BtnTimeSetOkay"
-                                Width="20"
-                                Height="20"
-                                Margin="0,0,0,-35"
-                                VerticalAlignment="Bottom"
-                                Background="#0066BF"
-                                CornerRadius="100"
-                                MouseUp="Grid_MouseUp">
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="3" Direction="0" Opacity="0.1" ShadowDepth="0" />
-                                </Border.Effect>
-                                <Viewbox>
-                                    <ui:FontIcon
-                                        Margin="5"
-                                        FontFamily="{StaticResource FluentIconFontFamily}"
-                                        FontSize="10"
-                                        Foreground="White"
-                                        Glyph="&#xe74e;" />
-                                </Viewbox>
-                            </Border>
-                        </Grid>
+                            </Grid>
                         <TextBlock
                             Margin="0,-2.5,0,0"
                             HorizontalAlignment="Center"
@@ -287,7 +267,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Grid Width="96.8" Margin="-96.8,0,0,0" Background="Transparent" MouseUp="Grid_MouseUp" />
+                        <Grid Width="96.8" Margin="-96.8,0,0,0" Background="Transparent"/>
                         <Grid Width="29" Margin="-29,-30,0,-30" Visibility="{Binding ElementName=GridAdjustHour, Path=Visibility}">
                             <ikw:SimpleStackPanel Spacing="2">
                                 <Button Width="{Binding ElementName=GridAdjustHour, Path=ActualWidth}" Height="13" Click="Button_Click_8">
