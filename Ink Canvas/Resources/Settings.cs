@@ -400,6 +400,9 @@ namespace Ink_Canvas
         [JsonProperty("isQuadIR")]
         public bool IsQuadIR { get; set; } = false;
 
+        [JsonProperty("disableRealTimeStylus")]
+        public bool DisableRealTimeStylus { get; set; } = false; 
+
         [JsonProperty("touchMultiplier")]
         public double TouchMultiplier { get; set; } = 0.25;
 

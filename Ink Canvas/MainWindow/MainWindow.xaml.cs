@@ -1748,6 +1748,7 @@ namespace Ink_Canvas
 
             TouchLockFix.ReRegisterTouchWindow(this);
 
+
             // 诊断用：审计"刚写完就被移出画布"的笔迹（正常情况下不产生日志）
             HookStrokeLossAudit();
 

@@ -235,6 +235,7 @@ namespace Ink_Canvas
         private dynamic NibModeBoundsWidthEraserSizeSlider => FindXamlPart(SettingsWindow, nameof(NibModeBoundsWidthEraserSizeSlider));
         private dynamic FingerModeBoundsWidthEraserSizeSlider => FindXamlPart(SettingsWindow, nameof(FingerModeBoundsWidthEraserSizeSlider));
         private dynamic ToggleSwitchIsQuadIR => FindXamlPart(SettingsWindow, nameof(ToggleSwitchIsQuadIR));
+        private dynamic ToggleSwitchDisableRealTimeStylus => FindXamlPart(SettingsWindow, nameof(ToggleSwitchDisableRealTimeStylus));
         private dynamic ToggleSwitchIsLogEnabled => FindXamlPart(SettingsWindow, nameof(ToggleSwitchIsLogEnabled));
         private dynamic ToggleSwitchIsSecondConfimeWhenShutdownApp => FindXamlPart(SettingsWindow, nameof(ToggleSwitchIsSecondConfimeWhenShutdownApp));
         private dynamic ToggleSwitchIsEnableEdgeGestureUtil => FindXamlPart(SettingsWindow, nameof(ToggleSwitchIsEnableEdgeGestureUtil));
