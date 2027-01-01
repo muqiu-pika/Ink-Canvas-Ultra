@@ -594,7 +594,7 @@
 
                                     Height="212"
 
-                                    Background="{DynamicResource PopupWindowCardBackground}"
+                                    Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
 
                                     BorderBrush="{DynamicResource FloatBarBorderBrush}"
 
@@ -2235,7 +2235,7 @@
 
                                     CornerRadius="5"
 
-                                    Visibility="Visible" Background="{DynamicResource PopupWindowCardBackground}">
+                                    Visibility="Visible" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
 
                                         <ikw:SimpleStackPanel Orientation="Vertical">
 
@@ -3373,7 +3373,7 @@
 
                                     VerticalAlignment="Bottom"
 
-                                    Background="{DynamicResource PopupWindowCardBackground}"
+                                    Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
 
                                     BorderBrush="{DynamicResource FloatBarBorderBrush}"
 
@@ -4109,7 +4109,7 @@
 
                         Visibility="Visible">
 
-                        <ikw:SimpleStackPanel Background="{DynamicResource PopupWindowCardBackground}">
+                        <ikw:SimpleStackPanel Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
 
                             <Border
 
