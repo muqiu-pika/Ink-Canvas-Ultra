@@ -5,14 +5,5 @@
     Condition 限定 Core 运行时，Visual Studio / .NET Framework MSBuild 的正常构建完全不受影响。
   -->
   <ItemGroup Condition="'$(MSBuildRuntimeType)' == 'Core'">
-    <COMReference Remove="@(COMReference)" />
-    <Reference Include="Interop.IWshRuntimeLibrary">
-      <HintPath>$(MSBuildThisFileDirectory)Ink Canvas\bin\Any CPU\Debug\Interop.IWshRuntimeLibrary.dll</HintPath>
-      <Private>true</Private>
-    </Reference>
-    <Reference Include="Interop.stdole">
-      <HintPath>$(MSBuildThisFileDirectory)Ink Canvas\bin\Any CPU\Debug\Interop.stdole.dll</HintPath>
-      <Private>true</Private>
-    </Reference>
   </ItemGroup>
 </Project>
