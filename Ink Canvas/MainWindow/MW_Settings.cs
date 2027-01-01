@@ -884,6 +884,14 @@ namespace Ink_Canvas
             StartOrStoptimerCheckAutoFold();
         }
 
+        private void ToggleSwitchAutoFoldAfterPPTSlideShowQuit_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (!isLoaded || _isLoadingSettings) return;
+            Settings.Automation.IsAutoFoldAfterPPTSlideShowQuit = ToggleSwitchAutoFoldAfterPPTSlideShowQuit.IsOn;
+            SaveSettingsToFile();
+            StartOrStoptimerCheckAutoFold();
+        }
+
         private void ToggleSwitchAutoKillPptService_Toggled(object sender, RoutedEventArgs e)
         {
             if (!isLoaded || _isLoadingSettings) return;
