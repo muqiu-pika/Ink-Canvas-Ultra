@@ -584,7 +584,7 @@
 
                                     </Border.RenderTransform>
 
-                                <Border
+                                    <Border
 
                                     x:Name="PenPalette"
 
@@ -594,7 +594,7 @@
 
                                     Height="212"
 
-                                    Background="{DynamicResource FloatBarBackground}"
+                                    Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
 
                                     BorderBrush="{DynamicResource FloatBarBorderBrush}"
 
@@ -604,9 +604,9 @@
 
                                     Visibility="Visible">
 
-                                    <ikw:SimpleStackPanel>
+                                        <ikw:SimpleStackPanel>
 
-                                        <Border
+                                            <Border
 
                                             Margin="-1,-1,-1,0"
 
@@ -620,15 +620,15 @@
 
                                             CornerRadius="5,5,0,0">
 
-                                            <Grid>
+                                                <Grid>
 
-                                                <ikw:SimpleStackPanel
+                                                    <ikw:SimpleStackPanel
 
                                                     HorizontalAlignment="Left"
 
                                                     Orientation="Horizontal">
 
-                                                    <Grid
+                                                        <Grid
 
                                                         x:Name="PenPaletteDragHandle"
 
@@ -654,7 +654,7 @@
                                                         PreviewTouchMove="PenPaletteDragHandle_PreviewTouchMove"
                                                         PreviewTouchUp="PenPaletteDragHandle_PreviewTouchUp">
 
-                                                        <Path
+                                                            <Path
 
                                                             Width="14"
 
@@ -666,9 +666,9 @@
 
                                                             Data="M8,6 L12,0 L16,6 Z M8,18 L12,24 L16,18 Z M6,8 L0,12 L6,16 Z M18,8 L24,12 L18,16 Z" />
 
-                                                    </Grid>
+                                                        </Grid>
 
-                                                    <TextBlock
+                                                        <TextBlock
 
                                                         Margin="0,0,8,0"
 
@@ -682,15 +682,15 @@
 
                                                         Text="墨迹选项" />
 
-                                                </ikw:SimpleStackPanel>
+                                                    </ikw:SimpleStackPanel>
 
-                                                <ikw:SimpleStackPanel
+                                                    <ikw:SimpleStackPanel
 
                                                     HorizontalAlignment="Right"
 
                                                     Orientation="Horizontal">
 
-                                                    <ui:FontIcon
+                                                        <ui:FontIcon
 
                                                         x:Name="PenPalettePin"
 
@@ -716,7 +716,7 @@
 
                                                         MouseUp="SymbolIconPinPenPalette_MouseUp" />
 
-                                                    <ui:FontIcon
+                                                        <ui:FontIcon
 
                                                         x:Name="PenPaletteRestore"
 
@@ -746,19 +746,19 @@
 
                                                         TouchUp="PenPaletteRestore_TouchUp" />
 
-                                                </ikw:SimpleStackPanel>
+                                                    </ikw:SimpleStackPanel>
 
-                                            </Grid>
+                                                </Grid>
 
-                                        </Border>
+                                            </Border>
 
-                                        <ikw:SimpleStackPanel Margin="0,7,0,0" Orientation="Horizontal">
+                                            <ikw:SimpleStackPanel Margin="0,7,0,0" Orientation="Horizontal">
 
-                                            <Viewbox Width="245">
+                                                <Viewbox Width="245">
 
-                                                <ikw:SimpleStackPanel Margin="20,2">
+                                                    <ikw:SimpleStackPanel Margin="20,2">
 
-                                                <Viewbox
+                                                        <Viewbox
 
                                                     Width="296"
 
@@ -768,15 +768,15 @@
 
                                                     VerticalAlignment="Center">
 
-                                                        <ikw:SimpleStackPanel>
+                                                            <ikw:SimpleStackPanel>
 
-                                                            <ikw:SimpleStackPanel
+                                                                <ikw:SimpleStackPanel
 
                                                                 Width="310">
 
-                                                                <ikw:SimpleStackPanel Height="35" Orientation="Horizontal">
+                                                                    <ikw:SimpleStackPanel Height="35" Orientation="Horizontal">
 
-                                                                    <Label
+                                                                        <Label
 
                                                                         Margin="0,0,12,0"
 
@@ -788,7 +788,7 @@
 
                                                                         Foreground="{DynamicResource FloatBarForeground}" />
 
-                                                                    <ComboBox
+                                                                        <ComboBox
 
                                                                         x:Name="ComboBoxPenStyle"
 
@@ -800,24 +800,24 @@
 
                                                                         SelectionChanged="ComboBoxPenStyle_SelectionChanged">
 
-                                                                        <ComboBoxItem Content="点集笔锋" />
+                                                                            <ComboBoxItem Content="点集笔锋" />
 
-                                                                        <ComboBoxItem Content="速率笔锋" />
+                                                                            <ComboBoxItem Content="速率笔锋" />
 
-                                                                        <ComboBoxItem Content="关闭笔锋" />
+                                                                            <ComboBoxItem Content="关闭笔锋" />
 
-                                                                    </ComboBox>
+                                                                        </ComboBox>
 
-                                                                </ikw:SimpleStackPanel>
+                                                                    </ikw:SimpleStackPanel>
 
-                                                                <!-- 三个开关横排成一条直线，整体下移 -->
-                                                                <ikw:SimpleStackPanel
+                                                                    <!-- 三个开关横排成一条直线，整体下移 -->
+                                                                    <ikw:SimpleStackPanel
 
                                                                     Margin="0,6,0,0"
 
                                                                     Orientation="Horizontal">
 
-                                                                    <ikw:SimpleStackPanel
+                                                                        <ikw:SimpleStackPanel
 
                                                                         x:Name="NibModeSimpleStackPanel"
 
@@ -825,7 +825,7 @@
 
                                                                         Orientation="Horizontal">
 
-                                                                        <Label
+                                                                            <Label
 
                                                                             VerticalAlignment="Center"
 
@@ -835,7 +835,7 @@
 
                                                                             FontSize="14" />
 
-                                                                        <ui:ToggleSwitch
+                                                                            <ui:ToggleSwitch
 
                                                                             x:Name="ToggleSwitchEnableNibMode"
 
@@ -853,11 +853,11 @@
 
                                                                             Toggled="ToggleSwitchEnableNibMode_Toggled" />
 
-                                                                    </ikw:SimpleStackPanel>
+                                                                        </ikw:SimpleStackPanel>
 
-                                                                    <ikw:SimpleStackPanel Width="102" Orientation="Horizontal">
+                                                                        <ikw:SimpleStackPanel Width="102" Orientation="Horizontal">
 
-                                                                        <Label
+                                                                            <Label
 
                                                                             Margin="0,0,4,0"
 
@@ -869,7 +869,7 @@
 
                                                                             Foreground="{DynamicResource FloatBarForeground}" />
 
-                                                                        <ui:ToggleSwitch
+                                                                            <ui:ToggleSwitch
 
                                                                             x:Name="ToggleSwitchEnableInkToShapeFloatBar"
 
@@ -885,11 +885,11 @@
 
                                                                             Toggled="ToggleSwitchEnableInkToShape_Toggled" />
 
-                                                                    </ikw:SimpleStackPanel>
+                                                                        </ikw:SimpleStackPanel>
 
-                                                                    <ikw:SimpleStackPanel Width="102" Orientation="Horizontal">
+                                                                        <ikw:SimpleStackPanel Width="102" Orientation="Horizontal">
 
-                                                                        <Label
+                                                                            <Label
 
                                                                             Margin="0,0,4,0"
 
@@ -901,7 +901,7 @@
 
                                                                             Foreground="{DynamicResource FloatBarForeground}" />
 
-                                                                        <ui:ToggleSwitch
+                                                                            <ui:ToggleSwitch
 
                                                                             x:Name="ToggleSwitchDisablePressureFloatBar"
 
@@ -917,30 +917,30 @@
 
                                                                             Toggled="ToggleSwitchDisablePressure_Toggled" />
 
+                                                                        </ikw:SimpleStackPanel>
+
                                                                     </ikw:SimpleStackPanel>
 
                                                                 </ikw:SimpleStackPanel>
 
-                                                            </ikw:SimpleStackPanel>
+                                                                <!-- 粗细与不透明度共用两列网格，滑块尾端与数值对齐 -->
+                                                                <Grid Height="60">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="78" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="38" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <Grid.RowDefinitions>
+                                                                        <RowDefinition Height="30" />
+                                                                        <RowDefinition Height="30" />
+                                                                    </Grid.RowDefinitions>
 
-                                                            <!-- 粗细与不透明度共用两列网格，滑块尾端与数值对齐 -->
-                                                            <Grid Height="60">
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="78" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="38" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <Grid.RowDefinitions>
-                                                                    <RowDefinition Height="30" />
-                                                                    <RowDefinition Height="30" />
-                                                                </Grid.RowDefinitions>
-
-                                                                <Label Grid.Row="0" Grid.Column="0"
+                                                                    <Label Grid.Row="0" Grid.Column="0"
                                                                     VerticalAlignment="Center"
                                                                     Content="粗细"
                                                                     FontSize="15"
                                                                     Foreground="{DynamicResource FloatBarForeground}" />
-                                                                <Slider Grid.Row="0" Grid.Column="1"
+                                                                    <Slider Grid.Row="0" Grid.Column="1"
                                                                     x:Name="InkWidthSlider"
                                                                     VerticalAlignment="Center"
                                                                     FontSize="20"
@@ -951,19 +951,19 @@
                                                                     TickPlacement="None"
                                                                     ValueChanged="InkWidthSlider_ValueChanged"
                                                                     Value="5" />
-                                                                <TextBlock Grid.Row="0" Grid.Column="2"
+                                                                    <TextBlock Grid.Row="0" Grid.Column="2"
                                                                     VerticalAlignment="Center"
                                                                     HorizontalAlignment="Center"
                                                                     FontSize="14"
                                                                     Foreground="{DynamicResource FloatBarForeground}"
                                                                     Text="{Binding Value, ElementName=InkWidthSlider, Mode=OneWay}" />
 
-                                                                <Label Grid.Row="1" Grid.Column="0"
+                                                                    <Label Grid.Row="1" Grid.Column="0"
                                                                     VerticalAlignment="Center"
                                                                     Content="不透明度"
                                                                     FontSize="14"
                                                                     Foreground="{DynamicResource FloatBarForeground}" />
-                                                                <Slider Grid.Row="1" Grid.Column="1"
+                                                                    <Slider Grid.Row="1" Grid.Column="1"
                                                                     x:Name="InkAnnotationAlphaSlider"
                                                                     VerticalAlignment="Center"
                                                                     FontSize="20"
@@ -974,21 +974,21 @@
                                                                     TickPlacement="None"
                                                                     ValueChanged="InkAnnotationAlphaSlider_ValueChanged"
                                                                     Value="255" />
-                                                                <TextBlock Grid.Row="1" Grid.Column="2"
+                                                                    <TextBlock Grid.Row="1" Grid.Column="2"
                                                                     VerticalAlignment="Center"
                                                                     HorizontalAlignment="Center"
                                                                     FontSize="14"
                                                                     Foreground="{DynamicResource FloatBarForeground}"
                                                                     Text="{Binding Value, ElementName=InkAnnotationAlphaSlider, Mode=OneWay}" />
-                                                            </Grid>
+                                                                </Grid>
 
-                                                        </ikw:SimpleStackPanel>
+                                                            </ikw:SimpleStackPanel>
 
-                                                    </Viewbox>
+                                                        </Viewbox>
 
-                                                    <ikw:SimpleStackPanel Width="310">
+                                                        <ikw:SimpleStackPanel Width="310">
 
-                                                        <Border
+                                                            <Border
 
                                                             Width="310"
 
@@ -1000,9 +1000,9 @@
 
                                                             CornerRadius="5">
 
-                                                            <Controls:UniformGrid Height="120" Rows="2">
+                                                                <Controls:UniformGrid Height="120" Rows="2">
 
-                                                                <ikw:SimpleStackPanel
+                                                                    <ikw:SimpleStackPanel
 
                                                                     Width="310"
 
@@ -1010,9 +1010,9 @@
 
                                                                     Orientation="Horizontal">
 
-                                                                    <Controls:UniformGrid Width="310" Columns="5">
+                                                                        <Controls:UniformGrid Width="310" Columns="5">
 
-                                                                        <Border
+                                                                            <Border
 
                                                                             Width="50"
 
@@ -1028,30 +1028,30 @@
 
                                                                             MouseUp="ColorThemeSwitch_MouseUp">
 
-                                                                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
-                                                                                <ikw:SimpleStackPanel
+                                                                                <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                                                                                    <ikw:SimpleStackPanel
                                                                                     Margin="5"
                                                                                     HorizontalAlignment="Center"
                                                                                     Orientation="Vertical">
-                                                                                    <ui:FontIcon
+                                                                                        <ui:FontIcon
                                                                                         x:Name="ColorThemeSwitchIcon"
                                                                                         Width="26"
                                                                                         Height="26"
                                                                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                                                                         Foreground="{DynamicResource FloatBarForeground}"
                                                                                         Glyph="&#xe706;" />
-                                                                                    <TextBlock
+                                                                                        <TextBlock
                                                                                         HorizontalAlignment="Center"
                                                                                         x:Name="ColorThemeSwitchTextBlock"
                                                                                         FontSize="13"
                                                                                         Foreground="{DynamicResource FloatBarForeground}"
                                                                                         Text="调整" />
-                                                                                </ikw:SimpleStackPanel>
-                                                                            </Viewbox>
+                                                                                    </ikw:SimpleStackPanel>
+                                                                                </Viewbox>
 
-                                                                        </Border>
+                                                                            </Border>
 
-                                                                        <Border
+                                                                            <Border
 
                                                                             x:Name="BorderPenColorBlack"
 
@@ -1067,7 +1067,7 @@
 
                                                                             MouseUp="BtnColorBlack_Click">
 
-                                                                            <Viewbox
+                                                                                <Viewbox
 
                                                                                 x:Name="ViewboxBtnColorBlackContent"
 
@@ -1075,7 +1075,7 @@
 
                                                                                 Visibility="Collapsed">
 
-                                                                                <Image
+                                                                                    <Image
 
                                                                                     Width="24"
 
@@ -1087,11 +1087,11 @@
 
                                                                                     Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                            </Viewbox>
+                                                                                </Viewbox>
 
-                                                                        </Border>
+                                                                            </Border>
 
-                                                                        <Border
+                                                                            <Border
 
                                                                             x:Name="BorderPenColorWhite"
 
@@ -1107,7 +1107,7 @@
 
                                                                             MouseUp="BtnColorWhite_Click">
 
-                                                                            <Viewbox
+                                                                                <Viewbox
 
                                                                                 x:Name="ViewboxBtnColorWhiteContent"
 
@@ -1115,7 +1115,7 @@
 
                                                                                 Visibility="Collapsed">
 
-                                                                                <Image
+                                                                                    <Image
 
                                                                                     Width="24"
 
@@ -1127,11 +1127,11 @@
 
                                                                                     Source="/Resources/Icons-png/checked-black.png" />
 
-                                                                            </Viewbox>
+                                                                                </Viewbox>
 
-                                                                        </Border>
+                                                                            </Border>
 
-                                                                        <Border
+                                                                            <Border
 
                                                                             x:Name="BorderPenColorRed"
 
@@ -1147,7 +1147,7 @@
 
                                                                             MouseUp="BtnColorRed_Click">
 
-                                                                            <Viewbox
+                                                                                <Viewbox
 
                                                                                 x:Name="ViewboxBtnColorRedContent"
 
@@ -1155,7 +1155,7 @@
 
                                                                                 Visibility="Collapsed">
 
-                                                                                <Image
+                                                                                    <Image
 
                                                                                     Width="24"
 
@@ -1167,11 +1167,11 @@
 
                                                                                     Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                            </Viewbox>
+                                                                                </Viewbox>
 
-                                                                        </Border>
+                                                                            </Border>
 
-                                                                        <Border
+                                                                            <Border
 
                                                                             x:Name="BorderPenColorPink"
 
@@ -1187,7 +1187,7 @@
 
                                                                             MouseUp="BtnColorPink_Click">
 
-                                                                            <Viewbox
+                                                                                <Viewbox
 
                                                                                 x:Name="ViewboxBtnColorPinkContent"
 
@@ -1195,7 +1195,7 @@
 
                                                                                 Visibility="Collapsed">
 
-                                                                                <Image
+                                                                                    <Image
 
                                                                                     Width="24"
 
@@ -1207,15 +1207,15 @@
 
                                                                                     Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                            </Viewbox>
+                                                                                </Viewbox>
 
-                                                                        </Border>
+                                                                            </Border>
 
-                                                                    </Controls:UniformGrid>
+                                                                        </Controls:UniformGrid>
 
-                                                                </ikw:SimpleStackPanel>
+                                                                    </ikw:SimpleStackPanel>
 
-                                                                <ikw:SimpleStackPanel
+                                                                    <ikw:SimpleStackPanel
 
                                                                     Width="310"
 
@@ -1223,9 +1223,9 @@
 
                                                                     Orientation="Horizontal">
 
-                                                                    <Controls:UniformGrid Width="310" Columns="5">
+                                                                        <Controls:UniformGrid Width="310" Columns="5">
 
-                                                                        <Border
+                                                                            <Border
 
                                                                             x:Name="BorderPenColorOrange"
 
@@ -1241,7 +1241,7 @@
 
                                                                             MouseUp="BtnColorOrange_Click">
 
-                                                                            <Viewbox
+                                                                                <Viewbox
 
                                                                                 x:Name="ViewboxBtnColorOrangeContent"
 
@@ -1249,7 +1249,7 @@
 
                                                                                 Visibility="Collapsed">
 
-                                                                                <Image
+                                                                                    <Image
 
                                                                                     Width="24"
 
@@ -1261,11 +1261,11 @@
 
                                                                                     Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                            </Viewbox>
+                                                                                </Viewbox>
 
-                                                                        </Border>
+                                                                            </Border>
 
-                                                                        <Border
+                                                                            <Border
 
                                                                             x:Name="BorderPenColorYellow"
 
@@ -1281,7 +1281,7 @@
 
                                                                             MouseUp="BtnColorYellow_Click">
 
-                                                                            <Viewbox
+                                                                                <Viewbox
 
                                                                                 x:Name="ViewboxBtnColorYellowContent"
 
@@ -1289,7 +1289,7 @@
 
                                                                                 Visibility="Collapsed">
 
-                                                                                <Image
+                                                                                    <Image
 
                                                                                     Width="24"
 
@@ -1301,11 +1301,11 @@
 
                                                                                     Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                            </Viewbox>
+                                                                                </Viewbox>
 
-                                                                        </Border>
+                                                                            </Border>
 
-                                                                        <Border
+                                                                            <Border
 
                                                                             x:Name="BorderPenColorGreen"
 
@@ -1321,7 +1321,7 @@
 
                                                                             MouseUp="BtnColorGreen_Click">
 
-                                                                            <Viewbox
+                                                                                <Viewbox
 
                                                                                 x:Name="ViewboxBtnColorGreenContent"
 
@@ -1329,7 +1329,7 @@
 
                                                                                 Visibility="Collapsed">
 
-                                                                                <Image
+                                                                                    <Image
 
                                                                                     Width="24"
 
@@ -1341,11 +1341,11 @@
 
                                                                                     Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                            </Viewbox>
+                                                                                </Viewbox>
 
-                                                                        </Border>
+                                                                            </Border>
 
-                                                                        <Border
+                                                                            <Border
 
                                                                             x:Name="BorderPenColorTeal"
 
@@ -1361,7 +1361,7 @@
 
                                                                             MouseUp="BtnColorTeal_Click">
 
-                                                                            <Viewbox
+                                                                                <Viewbox
 
                                                                                 x:Name="ViewboxBtnColorTealContent"
 
@@ -1369,7 +1369,7 @@
 
                                                                                 Visibility="Collapsed">
 
-                                                                                <Image
+                                                                                    <Image
 
                                                                                     Width="24"
 
@@ -1381,11 +1381,11 @@
 
                                                                                     Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                            </Viewbox>
+                                                                                </Viewbox>
 
-                                                                        </Border>
+                                                                            </Border>
 
-                                                                        <Border
+                                                                            <Border
 
                                                                             x:Name="BorderPenColorBlue"
 
@@ -1401,7 +1401,7 @@
 
                                                                             MouseUp="BtnColorBlue_Click">
 
-                                                                            <Viewbox
+                                                                                <Viewbox
 
                                                                                 x:Name="ViewboxBtnColorBlueContent"
 
@@ -1409,7 +1409,7 @@
 
                                                                                 Visibility="Collapsed">
 
-                                                                                <Image
+                                                                                    <Image
 
                                                                                     Width="24"
 
@@ -1421,27 +1421,27 @@
 
                                                                                     Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                            </Viewbox>
+                                                                                </Viewbox>
 
-                                                                        </Border>
+                                                                            </Border>
 
-                                                                    </Controls:UniformGrid>
+                                                                        </Controls:UniformGrid>
 
-                                                                </ikw:SimpleStackPanel>
+                                                                    </ikw:SimpleStackPanel>
 
-                                                            </Controls:UniformGrid>
+                                                                </Controls:UniformGrid>
 
-                                                        </Border>
+                                                            </Border>
+
+                                                        </ikw:SimpleStackPanel>
 
                                                     </ikw:SimpleStackPanel>
 
-                                                </ikw:SimpleStackPanel>
+                                                </Viewbox>
 
-                                            </Viewbox>
+                                                <ikw:SimpleStackPanel Width="115">
 
-                                            <ikw:SimpleStackPanel Width="115">
-
-                                                <Button
+                                                    <Button
 
                                                     x:Name="BtnLaserPointer"
 
@@ -1465,9 +1465,9 @@
 
                                                     ToolTip="激光笔颜色跟随当前画笔颜色（浮动栏与白板两种模式分开记忆）">
 
-                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
 
-                                                        <Ellipse
+                                                            <Ellipse
 
                                                             x:Name="LaserPointerIndicator"
 
@@ -1481,7 +1481,7 @@
 
                                                             Fill="#FF5A5A5A" />
 
-                                                        <TextBlock
+                                                            <TextBlock
 
                                                             x:Name="TextBlockLaserPointerState"
 
@@ -1493,11 +1493,11 @@
 
                                                             VerticalAlignment="Center" />
 
-                                                    </StackPanel>
+                                                        </StackPanel>
 
-                                                </Button>
+                                                    </Button>
 
-                                                <TextBlock
+                                                    <TextBlock
 
                                                     Margin="0,5,0,5"
 
@@ -1509,7 +1509,7 @@
 
                                                     TextAlignment="Center" />
 
-                                                <ikw:SimpleStackPanel
+                                                    <ikw:SimpleStackPanel
 
                                                     VerticalAlignment="Center"
 
@@ -1517,7 +1517,7 @@
 
                                                     Spacing="5">
 
-                                                    <TextBlock
+                                                        <TextBlock
 
                                                         FontSize="10"
 
@@ -1527,9 +1527,9 @@
 
                                                         TextAlignment="Left" />
 
-                                                    <Viewbox Height="16">
+                                                        <Viewbox Height="16">
 
-                                                        <Slider
+                                                            <Slider
 
                                                             x:Name="InkAlphaSlider"
 
@@ -1549,15 +1549,15 @@
 
                                                             Value="120" />
 
-                                                    </Viewbox>
+                                                        </Viewbox>
 
-                                                </ikw:SimpleStackPanel>
+                                                    </ikw:SimpleStackPanel>
 
-                                                <ikw:SimpleStackPanel>
+                                                    <ikw:SimpleStackPanel>
 
-                                                    <Controls:UniformGrid Height="65" Rows="2">
+                                                        <Controls:UniformGrid Height="65" Rows="2">
 
-                                                        <ikw:SimpleStackPanel
+                                                            <ikw:SimpleStackPanel
 
                                                             Width="115"
 
@@ -1565,9 +1565,9 @@
 
                                                             Orientation="Horizontal">
 
-                                                            <Controls:UniformGrid Width="115" Columns="3">
+                                                                <Controls:UniformGrid Width="115" Columns="3">
 
-                                                                <Border
+                                                                    <Border
 
                                                                     x:Name="BorderHighlighterColorRed"
 
@@ -1583,7 +1583,7 @@
 
                                                                     MouseUp="BtnHighlighterColorRed_Click">
 
-                                                                    <Viewbox
+                                                                        <Viewbox
 
                                                                         x:Name="ViewboxBtnHighlighterColorRedContent"
 
@@ -1591,7 +1591,7 @@
 
                                                                         Visibility="Collapsed">
 
-                                                                        <Image
+                                                                            <Image
 
                                                                             Width="28"
 
@@ -1603,11 +1603,11 @@
 
                                                                             Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                    </Viewbox>
+                                                                        </Viewbox>
 
-                                                                </Border>
+                                                                    </Border>
 
-                                                                <Border
+                                                                    <Border
 
                                                                     x:Name="BorderHighlighterColorOrange"
 
@@ -1623,7 +1623,7 @@
 
                                                                     MouseUp="BtnHighlighterColorOrange_Click">
 
-                                                                    <Viewbox
+                                                                        <Viewbox
 
                                                                         x:Name="ViewboxBtnHighlighterColorOrangeContent"
 
@@ -1631,7 +1631,7 @@
 
                                                                         Visibility="Collapsed">
 
-                                                                        <Image
+                                                                            <Image
 
                                                                             Width="28"
 
@@ -1643,11 +1643,11 @@
 
                                                                             Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                    </Viewbox>
+                                                                        </Viewbox>
 
-                                                                </Border>
+                                                                    </Border>
 
-                                                                <Border
+                                                                    <Border
 
                                                                     x:Name="BorderHighlighterColorYellow"
 
@@ -1663,7 +1663,7 @@
 
                                                                     MouseUp="BtnHighlighterColorYellow_Click">
 
-                                                                    <Viewbox
+                                                                        <Viewbox
 
                                                                         x:Name="ViewboxBtnHighlighterColorYellowContent"
 
@@ -1671,7 +1671,7 @@
 
                                                                         Visibility="Collapsed">
 
-                                                                        <Image
+                                                                            <Image
 
                                                                             Width="28"
 
@@ -1683,15 +1683,15 @@
 
                                                                             Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                    </Viewbox>
+                                                                        </Viewbox>
 
-                                                                </Border>
+                                                                    </Border>
 
-                                                            </Controls:UniformGrid>
+                                                                </Controls:UniformGrid>
 
-                                                        </ikw:SimpleStackPanel>
+                                                            </ikw:SimpleStackPanel>
 
-                                                        <ikw:SimpleStackPanel
+                                                            <ikw:SimpleStackPanel
 
                                                             Width="115"
 
@@ -1699,9 +1699,9 @@
 
                                                             Orientation="Horizontal">
 
-                                                            <Controls:UniformGrid Width="115" Columns="3">
+                                                                <Controls:UniformGrid Width="115" Columns="3">
 
-                                                                <Border
+                                                                    <Border
 
                                                                     x:Name="BorderHighlighterColorTeal"
 
@@ -1717,7 +1717,7 @@
 
                                                                     MouseUp="BtnHighlighterColorTeal_Click">
 
-                                                                    <Viewbox
+                                                                        <Viewbox
 
                                                                         x:Name="ViewboxBtnHighlighterColorTealContent"
 
@@ -1725,7 +1725,7 @@
 
                                                                         Visibility="Collapsed">
 
-                                                                        <Image
+                                                                            <Image
 
                                                                             Width="28"
 
@@ -1737,11 +1737,11 @@
 
                                                                             Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                    </Viewbox>
+                                                                        </Viewbox>
 
-                                                                </Border>
+                                                                    </Border>
 
-                                                                <Border
+                                                                    <Border
 
                                                                     x:Name="BorderHighlighterColorBlue"
 
@@ -1757,7 +1757,7 @@
 
                                                                     MouseUp="BtnHighlighterColorBlue_Click">
 
-                                                                    <Viewbox
+                                                                        <Viewbox
 
                                                                         x:Name="ViewboxBtnHighlighterColorBlueContent"
 
@@ -1765,7 +1765,7 @@
 
                                                                         Visibility="Collapsed">
 
-                                                                        <Image
+                                                                            <Image
 
                                                                             Width="28"
 
@@ -1777,11 +1777,11 @@
 
                                                                             Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                    </Viewbox>
+                                                                        </Viewbox>
 
-                                                                </Border>
+                                                                    </Border>
 
-                                                                <Border
+                                                                    <Border
 
                                                                     x:Name="BorderHighlighterColorPurple"
 
@@ -1797,7 +1797,7 @@
 
                                                                     MouseUp="BtnHighlighterColorPurple_Click">
 
-                                                                    <Viewbox
+                                                                        <Viewbox
 
                                                                         x:Name="ViewboxBtnHighlighterColorPurpleContent"
 
@@ -1805,7 +1805,7 @@
 
                                                                         Visibility="Collapsed">
 
-                                                                        <Image
+                                                                            <Image
 
                                                                             Width="28"
 
@@ -1817,15 +1817,17 @@
 
                                                                             Source="/Resources/Icons-png/checked-white.png" />
 
-                                                                    </Viewbox>
+                                                                        </Viewbox>
 
-                                                                </Border>
+                                                                    </Border>
 
-                                                            </Controls:UniformGrid>
+                                                                </Controls:UniformGrid>
 
-                                                        </ikw:SimpleStackPanel>
+                                                            </ikw:SimpleStackPanel>
 
-                                                    </Controls:UniformGrid>
+                                                        </Controls:UniformGrid>
+
+                                                    </ikw:SimpleStackPanel>
 
                                                 </ikw:SimpleStackPanel>
 
@@ -1833,9 +1835,7 @@
 
                                         </ikw:SimpleStackPanel>
 
-                                    </ikw:SimpleStackPanel>
-
-                                </Border>
+                                    </Border>
 
                                 </Border>
 
@@ -2215,7 +2215,7 @@
 
                                     </Border.RenderTransform>
 
-                                <Border
+                                    <Border
 
                                     x:Name="BorderDrawShape"
 
@@ -2229,19 +2229,17 @@
 
                                     VerticalAlignment="Top"
 
-                                    Background="{DynamicResource FloatBarBackground}"
-
                                     BorderBrush="{DynamicResource FloatBarBorderBrush}"
 
                                     BorderThickness="1"
 
                                     CornerRadius="5"
 
-                                    Visibility="Visible">
+                                    Visibility="Visible" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
 
-                                    <ikw:SimpleStackPanel Orientation="Vertical">
+                                        <ikw:SimpleStackPanel Orientation="Vertical">
 
-                                        <Border
+                                            <Border
 
                                             Margin="-1,-1,-1,0"
 
@@ -2255,17 +2253,17 @@
 
                                             CornerRadius="5,5,0,0">
 
-                                            <Grid>
+                                                <Grid>
 
-                                                <Grid.ColumnDefinitions>
+                                                    <Grid.ColumnDefinitions>
 
-                                                    <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
 
-                                                    <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
 
-                                                </Grid.ColumnDefinitions>
+                                                    </Grid.ColumnDefinitions>
 
-                                                <ikw:SimpleStackPanel
+                                                    <ikw:SimpleStackPanel
 
                                                     Grid.Column="0"
 
@@ -2273,7 +2271,7 @@
 
                                                     Orientation="Horizontal">
 
-                                                    <Grid
+                                                        <Grid
 
                                                         x:Name="BorderDrawShapeDragHandle"
 
@@ -2299,7 +2297,7 @@
                                                         PreviewTouchMove="ShapePanelDragHandle_PreviewTouchMove"
                                                         PreviewTouchUp="ShapePanelDragHandle_PreviewTouchUp">
 
-                                                        <Path
+                                                            <Path
 
                                                             Width="14"
 
@@ -2311,9 +2309,9 @@
 
                                                             Data="M8,6 L12,0 L16,6 Z M8,18 L12,24 L16,18 Z M6,8 L0,12 L6,16 Z M18,8 L24,12 L18,16 Z" />
 
-                                                    </Grid>
+                                                        </Grid>
 
-                                                    <TextBlock
+                                                        <TextBlock
 
                                                         Margin="0,0,8,0"
 
@@ -2329,9 +2327,9 @@
 
                                                         Text="第一行长按以保持选中" />
 
-                                                </ikw:SimpleStackPanel>
+                                                    </ikw:SimpleStackPanel>
 
-                                                <ikw:SimpleStackPanel
+                                                    <ikw:SimpleStackPanel
 
                                                     Grid.Column="1"
 
@@ -2339,7 +2337,7 @@
 
                                                     Orientation="Horizontal">
 
-                                                    <ui:FontIcon
+                                                        <ui:FontIcon
 
                                                         x:Name="BorderDrawShapePin"
 
@@ -2363,7 +2361,7 @@
 
                                                         MouseUp="SymbolIconPinBorderDrawShape_MouseUp" />
 
-                                                    <ui:FontIcon
+                                                        <ui:FontIcon
 
                                                         x:Name="BorderDrawShapeRestore"
 
@@ -2393,13 +2391,13 @@
 
                                                         TouchUp="ShapePanelRestore_TouchUp" />
 
-                                                </ikw:SimpleStackPanel>
+                                                    </ikw:SimpleStackPanel>
 
-                                            </Grid>
+                                                </Grid>
 
-                                        </Border>
+                                            </Border>
 
-                                        <ikw:SimpleStackPanel
+                                            <ikw:SimpleStackPanel
 
                                             Margin="20,5,0,0"
 
@@ -2407,9 +2405,9 @@
 
                                             Visibility="Collapsed">
 
-                                            <ikw:SimpleStackPanel>
+                                                <ikw:SimpleStackPanel>
 
-                                                <Label
+                                                    <Label
 
                                                     Margin="0,0,0,-2"
 
@@ -2421,9 +2419,9 @@
 
                                                     Foreground="{DynamicResource FloatBarForeground}" />
 
-                                                <Viewbox Height="25">
+                                                    <Viewbox Height="25">
 
-                                                    <ui:ToggleSwitch
+                                                        <ui:ToggleSwitch
 
                                                         Name="ToggleSwitchDrawShapeBorderAutoHide"
 
@@ -2437,25 +2435,25 @@
 
                                                         OnContent="开" />
 
-                                                </Viewbox>
+                                                    </Viewbox>
+
+                                                </ikw:SimpleStackPanel>
 
                                             </ikw:SimpleStackPanel>
 
-                                        </ikw:SimpleStackPanel>
+                                            <Grid>
 
-                                        <Grid>
+                                                <Grid.ColumnDefinitions>
 
-                                            <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
 
-                                                <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
 
-                                                <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
 
-                                            </Grid.ColumnDefinitions>
+                                                <Grid Grid.Column="0">
 
-                                            <Grid Grid.Column="0">
-
-                                        <Viewbox
+                                                    <Viewbox
 
                                             x:Name="ShapePageShapes"
 
@@ -2467,9 +2465,9 @@
 
                                             HorizontalAlignment="Left">
 
-                                            <ikw:SimpleStackPanel Spacing="-8">
+                                                        <ikw:SimpleStackPanel Spacing="-8">
 
-                                                <ikw:SimpleStackPanel
+                                                            <ikw:SimpleStackPanel
 
                                                     Height="44"
 
@@ -2477,7 +2475,7 @@
 
                                                     Spacing="14">
 
-                                                    <Image
+                                                                <Image
 
                                                         x:Name="ImageDrawLine"
 
@@ -2489,7 +2487,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Line}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         x:Name="ImageDrawDashedLine"
 
@@ -2501,7 +2499,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.DashedLine}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         x:Name="ImageDrawDotLine"
 
@@ -2513,7 +2511,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.DotLine}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         x:Name="ImageDrawArrow"
 
@@ -2525,7 +2523,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.ArrowLine}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         x:Name="ImageDrawParallelLine"
 
@@ -2537,9 +2535,9 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.ParallelLine}" />
 
-                                                </ikw:SimpleStackPanel>
+                                                            </ikw:SimpleStackPanel>
 
-                                                <ikw:SimpleStackPanel
+                                                            <ikw:SimpleStackPanel
 
                                                     Height="44"
 
@@ -2547,7 +2545,7 @@
 
                                                     Spacing="15">
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="16,12,0,12"
 
@@ -2555,7 +2553,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Coordinate1}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="0,12"
 
@@ -2563,7 +2561,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Coordinate2}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="0,12"
 
@@ -2571,7 +2569,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Coordinate3}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="0,12"
 
@@ -2579,7 +2577,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Coordinate4}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="-1,11.5"
 
@@ -2587,9 +2585,9 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Coordinate5}" />
 
-                                                </ikw:SimpleStackPanel>
+                                                            </ikw:SimpleStackPanel>
 
-                                                <ikw:SimpleStackPanel
+                                                            <ikw:SimpleStackPanel
 
                                                     Height="44"
 
@@ -2597,7 +2595,7 @@
 
                                                     Spacing="10">
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="16,11,2,11"
 
@@ -2605,7 +2603,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.RectangleCenter}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="0,10"
 
@@ -2615,7 +2613,7 @@
 
                                                         Visibility="Collapsed" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="0,10"
 
@@ -2623,7 +2621,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Circle}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="0,10"
 
@@ -2631,7 +2629,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.DashedCircle}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Width="30"
 
@@ -2641,7 +2639,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.EllipseCenter}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Width="30"
 
@@ -2651,9 +2649,9 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.EllipseCenterWithFocalPoint}" />
 
-                                                </ikw:SimpleStackPanel>
+                                                            </ikw:SimpleStackPanel>
 
-                                                <ikw:SimpleStackPanel
+                                                            <ikw:SimpleStackPanel
 
                                                     Height="44"
 
@@ -2661,7 +2659,7 @@
 
                                                     Spacing="10">
 
-                                                    <Image
+                                                                <Image
 
                                                         Width="26"
 
@@ -2671,7 +2669,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Hyperbola}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Width="26"
 
@@ -2681,7 +2679,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.HyperbolaWithFocalPoint}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Width="26"
 
@@ -2691,7 +2689,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Parabola}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Width="26"
 
@@ -2703,25 +2701,25 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.ParabolaWithFocalPoint}">
 
-                                                        <Image.RenderTransform>
+                                                                    <Image.RenderTransform>
 
-                                                            <TransformGroup>
+                                                                        <TransformGroup>
 
-                                                                <ScaleTransform />
+                                                                            <ScaleTransform />
 
-                                                                <SkewTransform />
+                                                                            <SkewTransform />
 
-                                                                <RotateTransform Angle="90" />
+                                                                            <RotateTransform Angle="90" />
 
-                                                                <TranslateTransform />
+                                                                            <TranslateTransform />
 
-                                                            </TransformGroup>
+                                                                        </TransformGroup>
 
-                                                        </Image.RenderTransform>
+                                                                    </Image.RenderTransform>
 
-                                                    </Image>
+                                                                </Image>
 
-                                                    <Image
+                                                                <Image
 
                                                         Width="26"
 
@@ -2733,27 +2731,27 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Parabola}">
 
-                                                        <Image.RenderTransform>
+                                                                    <Image.RenderTransform>
 
-                                                            <TransformGroup>
+                                                                        <TransformGroup>
 
-                                                                <ScaleTransform />
+                                                                            <ScaleTransform />
 
-                                                                <SkewTransform />
+                                                                            <SkewTransform />
 
-                                                                <RotateTransform Angle="90" />
+                                                                            <RotateTransform Angle="90" />
 
-                                                                <TranslateTransform />
+                                                                            <TranslateTransform />
 
-                                                            </TransformGroup>
+                                                                        </TransformGroup>
 
-                                                        </Image.RenderTransform>
+                                                                    </Image.RenderTransform>
 
-                                                    </Image>
+                                                                </Image>
 
-                                                </ikw:SimpleStackPanel>
+                                                            </ikw:SimpleStackPanel>
 
-                                                <ikw:SimpleStackPanel
+                                                            <ikw:SimpleStackPanel
 
                                                     Height="44"
 
@@ -2761,7 +2759,7 @@
 
                                                     Spacing="10">
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="15,11,2,11"
 
@@ -2769,7 +2767,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Rectangle}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="6,10,2,10"
 
@@ -2777,7 +2775,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Cylinder}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="8,12.5,0,10"
 
@@ -2785,7 +2783,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Cone}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="5.5,12.5,2.5,10"
 
@@ -2793,7 +2791,7 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Cuboid}" />
 
-                                                    <Image
+                                                                <Image
 
                                                         Margin="0,11.5,2.5,9.5"
 
@@ -2801,15 +2799,15 @@
 
                                                         Source="{DynamicResource DrawShapeImageSource.Tetrahedron}" />
 
-                                                </ikw:SimpleStackPanel>
+                                                            </ikw:SimpleStackPanel>
 
-                                            </ikw:SimpleStackPanel>
+                                                        </ikw:SimpleStackPanel>
 
-                                        </Viewbox>
+                                                    </Viewbox>
 
-                                            </Grid>
+                                                </Grid>
 
-                                            <Grid
+                                                <Grid
 
                                                 x:Name="ShapePageGallery"
 
@@ -2819,17 +2817,17 @@
 
                                                 Visibility="Collapsed">
 
-                                                <Grid.RowDefinitions>
+                                                    <Grid.RowDefinitions>
 
-                                                    <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
 
-                                                    <RowDefinition Height="*" />
+                                                        <RowDefinition Height="*" />
 
-                                                </Grid.RowDefinitions>
+                                                    </Grid.RowDefinitions>
 
-                                                <Grid Grid.Row="0" Margin="10,2,10,2">
+                                                    <Grid Grid.Row="0" Margin="10,2,10,2">
 
-                                                    <TextBlock
+                                                        <TextBlock
 
                                                         VerticalAlignment="Center"
 
@@ -2841,7 +2839,7 @@
 
                                                         Text="我的图库" />
 
-                                                    <TextBlock
+                                                        <TextBlock
 
                                                         x:Name="TextBlockShapeGalleryCount"
 
@@ -2855,9 +2853,9 @@
 
                                                         Opacity="0.7" />
 
-                                                </Grid>
+                                                    </Grid>
 
-                                                <ScrollViewer
+                                                    <ScrollViewer
 
                                                     x:Name="ScrollShapeGallery"
 
@@ -2869,11 +2867,11 @@
 
                                                     HorizontalScrollBarVisibility="Disabled">
 
-                                                    <WrapPanel x:Name="WrapPanelShapeGallery" Orientation="Horizontal" />
+                                                        <WrapPanel x:Name="WrapPanelShapeGallery" Orientation="Horizontal" />
 
-                                                </ScrollViewer>
+                                                    </ScrollViewer>
 
-                                                <TextBlock
+                                                    <TextBlock
 
                                                     x:Name="TextBlockShapeGalleryEmpty"
 
@@ -2891,9 +2889,9 @@
 
                                                     Text="图库还是空的。&#10;用选择工具选中笔迹，点操作条「添加到图库」，&#10;保存的图形会出现在这里；&#10;选中图形后在画布上按住拖动，即可放置并调整大小。" />
 
-                                            </Grid>
+                                                </Grid>
 
-                                            <ikw:SimpleStackPanel
+                                                <ikw:SimpleStackPanel
 
                                                 Grid.Column="1"
 
@@ -2905,7 +2903,7 @@
 
                                                 Spacing="6">
 
-                                                <Border
+                                                    <Border
                                                     x:Name="BorderShapeTabShapes"
 
                                                     Padding="3,8"
@@ -2924,7 +2922,7 @@
 
                                                     MouseUp="ShapeTab_MouseUp">
 
-                                                    <TextBlock
+                                                        <TextBlock
 
                                                         FontSize="12"
 
@@ -2934,9 +2932,9 @@
 
                                                         Text="默&#10;认&#10;图&#10;形" />
 
-                                                </Border>
+                                                    </Border>
 
-                                                <Border
+                                                    <Border
                                                     x:Name="BorderShapeTabGallery"
 
                                                     Padding="3,8"
@@ -2957,7 +2955,7 @@
 
                                                     MouseUp="ShapeTab_MouseUp">
 
-                                                    <TextBlock
+                                                        <TextBlock
 
                                                         FontSize="12"
 
@@ -2967,15 +2965,15 @@
 
                                                         Text="我&#10;的&#10;图&#10;库" />
 
-                                                </Border>
+                                                    </Border>
 
-                                            </ikw:SimpleStackPanel>
+                                                </ikw:SimpleStackPanel>
 
-                                        </Grid>
+                                            </Grid>
 
-                                    </ikw:SimpleStackPanel>
+                                        </ikw:SimpleStackPanel>
 
-                                </Border>
+                                    </Border>
 
                                 </Border>
 
@@ -3375,7 +3373,7 @@
 
                                     VerticalAlignment="Bottom"
 
-                                    Background="{DynamicResource FloatBarBackground}"
+                                    Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
 
                                     BorderBrush="{DynamicResource FloatBarBorderBrush}"
 
@@ -3934,30 +3932,30 @@
                                                     BorderThickness="1"
                                                     CornerRadius="4">
                                                     <StackPanel Orientation="Horizontal">
-                                                    <Button
+                                                        <Button
                                                         MinWidth="0"
                                                         Padding="0"
                                                         BorderThickness="0"
                                                         Click="BoardLaunchEasiCamera_Click">
-                                                        <ikw:SimpleStackPanel
+                                                            <ikw:SimpleStackPanel
                                                             Height="26"
                                                             Margin="2,0"
                                                             HorizontalAlignment="Center"
                                                             Orientation="Horizontal"
                                                             Spacing="1">
-                                                            <Image
+                                                                <Image
                                                                 Width="15"
                                                                 Height="15"
                                                                 RenderOptions.BitmapScalingMode="HighQuality"
                                                                 Source="/Resources/Icons-png/EasiCamera.png" />
-                                                            <TextBlock
+                                                                <TextBlock
                                                                 VerticalAlignment="Center"
                                                                 FontSize="10"
                                                                 Foreground="{DynamicResource FloatBarForeground}"
                                                                 Text="视频展台" />
-                                                        </ikw:SimpleStackPanel>
-                                                    </Button>
-                                                    <Line
+                                                            </ikw:SimpleStackPanel>
+                                                        </Button>
+                                                        <Line
                                                         HorizontalAlignment="Center"
                                                         VerticalAlignment="Center"
                                                         Stroke="{DynamicResource FloatBarForeground}"
@@ -3966,36 +3964,36 @@
                                                         X2="0"
                                                         Y1="0"
                                                         Y2="15" />
-                                                    <Button
+                                                        <Button
                                                         MinWidth="0"
                                                         Padding="0"
                                                         BorderThickness="0"
                                                         Click="BoardLaunchDesmos_Click">
-                                                        <ikw:SimpleStackPanel
+                                                            <ikw:SimpleStackPanel
                                                             Height="26"
                                                             Margin="2,0"
                                                             HorizontalAlignment="Center"
                                                             Orientation="Horizontal"
                                                             Spacing="1">
-                                                            <Image
+                                                                <Image
                                                                 Width="15"
                                                                 Height="15"
                                                                 RenderOptions.BitmapScalingMode="HighQuality"
                                                                 Source="/Resources/Icons-png/Desmos.png">
-                                                                <Image.Clip>
-                                                                    <EllipseGeometry
+                                                                    <Image.Clip>
+                                                                        <EllipseGeometry
                                                                         Center="7.5,7.5"
                                                                         RadiusX="7.5"
                                                                         RadiusY="7.5" />
-                                                                </Image.Clip>
-                                                            </Image>
-                                                            <TextBlock
+                                                                    </Image.Clip>
+                                                                </Image>
+                                                                <TextBlock
                                                                 VerticalAlignment="Center"
                                                                 FontSize="10"
                                                                 Foreground="{DynamicResource FloatBarForeground}"
                                                                 Text="Desmos" />
-                                                        </ikw:SimpleStackPanel>
-                                                    </Button>
+                                                            </ikw:SimpleStackPanel>
+                                                        </Button>
                                                     </StackPanel>
                                                 </Border>
                                             </StackPanel>
@@ -4111,7 +4109,7 @@
 
                         Visibility="Visible">
 
-                        <ikw:SimpleStackPanel>
+                        <ikw:SimpleStackPanel Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
 
                             <Border
 
